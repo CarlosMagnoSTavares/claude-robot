@@ -106,6 +106,17 @@ Plug the robot in and run:
 
 If the upload fails: hold **BOOT**, tap **RST**, release **BOOT**, run it again. While the chip is in download mode a wheel may spin by itself; that is normal and stops when the firmware boots.
 
+#### Updates over Wi-Fi
+
+After the first USB flash, update from any PC on the same network as the robot:
+
+```powershell
+.\scripts\ota.ps1            # asks the relay for the robot's IP (uses ~/.claude/robot/config.json)
+.\scripts\ota.ps1 -Ip 192.168.1.36
+```
+
+It is protected by `OTA_PASSWORD` from `secrets.h` (make it long and random). The wheels stop and the screen shows "Atualizando..." during the update.
+
 ### 3. Wi-Fi
 
 - The robot tries its saved networks (strongest first). The screen shows its IP when it is online.

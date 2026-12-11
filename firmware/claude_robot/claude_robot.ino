@@ -7,6 +7,7 @@
 #include "imu.h"
 #include "motors.h"
 #include "netcfg.h"
+#include "ota.h"
 #include "portal.h"
 #include "relay_client.h"
 #include "routine.h"
@@ -28,6 +29,7 @@ static void goOnline() {
   lostSince = 0;
   faceSetCaption(WiFi.localIP().toString().c_str(), 5);
   routineStartNtp();
+  otaInit();
   relayInit();
 }
 
@@ -86,6 +88,7 @@ void loop() {
   networkLoop();
   // Connecting to the relay blocks loop() for seconds: never while the wheels turn.
   if (!portalRunning() && (relayConnected() || !behaviorBusy())) relayLoop();
+  otaLoop();
   imuUpdate();
   routineUpdate();
   behaviorUpdate();

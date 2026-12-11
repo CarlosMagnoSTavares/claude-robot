@@ -264,7 +264,8 @@ Pra ajustar tempos e intensidades: `firmware/claude_robot/behavior.cpp`, no topo
 
 | Comando | Para quê |
 |---|---|
-| `.\scripts\flash.ps1` | Compila e grava o firmware; acha a porta sozinho |
+| `.\scripts\flash.ps1` | Compila e grava o firmware pelo USB; acha a porta sozinho |
+| `.\scripts\ota.ps1` | Compila e grava **pelo Wi-Fi** (mesma rede do robô); acha o IP sozinho |
 | `.\scripts\backup-flash.ps1` | Salva uma cópia completa (4 MB) da memória do robô |
 | `.\scripts\rollback.ps1` | Volta ao firmware original da Spotpear |
 | `cd relay; npx wrangler deploy` | Publica mudanças da nuvem |
