@@ -70,6 +70,17 @@
     </div>
   </section>
 
+  <section id="connectCard" class="card hidden">
+    <h2>Connect Claude Code</h2>
+    <p class="hint">Paste this in a terminal on the PC that runs Claude Code (needs Node.js 18+), then restart Claude Code. It adds the <b>robot</b> MCP server and the hooks that make the robot react while Claude works.</p>
+    <pre id="connect-cmd" class="cmd"></pre>
+    <button id="copyConnect" class="primary">Copy command</button>
+    <details>
+      <summary>Disconnect a PC</summary>
+      <pre id="disconnect-cmd" class="cmd"></pre>
+    </details>
+  </section>
+
   <section class="card">
     <h2>Wi-Fi networks <small>(up to 5)</small></h2>
     <ul id="nets" class="nets"></ul>

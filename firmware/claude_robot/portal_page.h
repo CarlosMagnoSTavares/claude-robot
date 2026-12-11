@@ -73,6 +73,17 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
     </div>
   </section>
 
+  <section id="connectCard" class="card hidden">
+    <h2>Connect Claude Code</h2>
+    <p class="hint">Paste this in a terminal on the PC that runs Claude Code (needs Node.js 18+), then restart Claude Code. It adds the <b>robot</b> MCP server and the hooks that make the robot react while Claude works.</p>
+    <pre id="connect-cmd" class="cmd"></pre>
+    <button id="copyConnect" class="primary">Copy command</button>
+    <details>
+      <summary>Disconnect a PC</summary>
+      <pre id="disconnect-cmd" class="cmd"></pre>
+    </details>
+  </section>
+
   <section class="card">
     <h2>Wi-Fi networks <small>(up to 5)</small></h2>
     <ul id="nets" class="nets"></ul>
@@ -120,6 +131,9 @@ input[type=range]{padding:0;border:0;background:none}
 .nets button{padding:6px 10px;font-size:.8rem}
 .toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#333;padding:8px 14px;border-radius:20px;font-size:.85rem;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+.hint{color:#aaa;font-size:.85rem;margin:0 0 10px}
+.cmd{background:#111;color:#e8c4b4;border-radius:10px;padding:10px;font-size:.75rem;white-space:pre-wrap;word-break:break-all;user-select:all;margin:0 0 10px}
+details summary{color:#aaa;font-size:.85rem;margin-top:10px;cursor:pointer}
 )~~~";
 static const char PAGE_JS[] PROGMEM = R"~~~('use strict';
 (() => {
@@ -329,9 +343,31 @@ static const char PAGE_JS[] PROGMEM = R"~~~('use strict';
     $('app').classList.remove('hidden');
     refresh();
     loadNets();
+    showConnect();
+  });
+
+  // One-line Claude Code setup. Same quoting works in PowerShell, cmd and bash:
+  // double quotes outside, single quotes inside, and no $ ! ` characters.
+  function nodeRun(args) {
+    const loader = "fetch('" + location.origin + "/connect.mjs').then(r=>r.text())" +
+      ".then(s=>import('data:text/javascript;base64,'+Buffer.from(s).toString('base64')))";
+    return 'node -e "' + loader + '" -- ' + args;
+  }
+  function showConnect() {
+    const token = localStorage.getItem(TOKEN_KEY) || '';
+    if (!RELAY || !/^[A-Za-z0-9_-]{20,}$/.test(token)) return;
+    $('connect-cmd').textContent = nodeRun('--url ' + location.origin + ' --token ' + token);
+    $('disconnect-cmd').textContent = nodeRun('--uninstall');
+    $('connectCard').classList.remove('hidden');
+  }
+  $('copyConnect').addEventListener('click', () => {
+    navigator.clipboard.writeText($('connect-cmd').textContent).then(
+      () => { $('copyConnect').textContent = 'Copied!'; setTimeout(() => { $('copyConnect').textContent = 'Copy command'; }, 1500); },
+      () => { window.getSelection().selectAllChildren($('connect-cmd')); });
   });
 
   if (RELAY && !localStorage.getItem(TOKEN_KEY)) showLogin();
+  showConnect();
   refresh();
   loadNets();
   setInterval(refresh, 3000);

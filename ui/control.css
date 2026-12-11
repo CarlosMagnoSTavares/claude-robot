@@ -28,3 +28,6 @@ input[type=range]{padding:0;border:0;background:none}
 .nets button{padding:6px 10px;font-size:.8rem}
 .toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#333;padding:8px 14px;border-radius:20px;font-size:.85rem;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+.hint{color:#aaa;font-size:.85rem;margin:0 0 10px}
+.cmd{background:#111;color:#e8c4b4;border-radius:10px;padding:10px;font-size:.75rem;white-space:pre-wrap;word-break:break-all;user-select:all;margin:0 0 10px}
+details summary{color:#aaa;font-size:.85rem;margin-top:10px;cursor:pointer}

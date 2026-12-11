@@ -34,3 +34,23 @@ describe('online control page', () => {
     expect((await SELF.fetch('https://robot.test/api/status')).status).toBe(401);
   });
 });
+
+describe('Claude Code connect script', () => {
+  it('serves a self-contained installer with the hook embedded and no secrets', async () => {
+    const res = await SELF.fetch('https://robot.test/connect.mjs');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('javascript');
+    const js = await res.text();
+    expect(js).toContain('const EMBEDDED_HOOK = "');
+    expect(js).toContain('/api/event');
+    expect(js).toContain('mcp');
+    expect(js).not.toContain('test-user-token');
+    expect(js).not.toContain('test-device-token');
+  });
+
+  it('has a Connect Claude Code panel on the page', async () => {
+    const html = await (await SELF.fetch('https://robot.test/')).text();
+    expect(html).toContain('Connect Claude Code');
+    expect(html).toContain('id="connect-cmd"');
+  });
+});

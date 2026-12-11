@@ -81,6 +81,23 @@ O que tem na página:
 
 ## 5. Usando com o Claude (aqui no Claude Code)
 
+### Conectar um Claude novo (qualquer PC, um comando)
+
+1. No PC precisa ter **Claude Code** e **Node.js 18+** instalados.
+2. Abra `https://robot.example.com` e vá no painel **Connect Claude Code**.
+3. Clique em **Copy command**.
+4. Cole num terminal desse PC (PowerShell, cmd ou bash) e dê Enter.
+5. Deve aparecer `Done.`. Feche e abra o Claude Code de novo.
+
+Pronto: o Claude passa a ter as ferramentas do robô, e o robô reage sozinho enquanto o Claude trabalha (pensando, "?" quando precisa de você, feliz quando termina).
+
+- O comando já leva o seu token. **Não mande pra ninguém.**
+- Token errado não muda nada no PC.
+- Rodar duas vezes não duplica nada.
+- Pra desligar um PC: no mesmo painel, abra **Disconnect a PC** e rode aquele comando.
+
+### Conferir
+
 O MCP **`robot`** já está instalado no seu Claude Code, para todos os projetos. Pra conferir:
 
 ```
@@ -154,14 +171,7 @@ node hooks/install.mjs --uninstall
 node hooks/install.mjs --url https://robot.example.com --token <USER_TOKEN>
 ```
 
-**Usar em outro PC** (por exemplo, o do trabalho):
-1. Instale o Claude Code e o Node.js.
-2. Copie a pasta `hooks/` do projeto.
-3. Rode o comando de ligar acima com o seu token.
-4. Adicione o MCP:
-   ```
-   claude mcp add --scope user --transport http robot https://robot.example.com/mcp --header "Authorization: Bearer <USER_TOKEN>"
-   ```
+**Usar em outro PC** (por exemplo, o do trabalho): veja a seção 5, "Conectar um Claude novo".
 
 ---
 

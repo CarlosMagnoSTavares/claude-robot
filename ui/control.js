@@ -206,9 +206,31 @@
     $('app').classList.remove('hidden');
     refresh();
     loadNets();
+    showConnect();
+  });
+
+  // One-line Claude Code setup. Same quoting works in PowerShell, cmd and bash:
+  // double quotes outside, single quotes inside, and no $ ! ` characters.
+  function nodeRun(args) {
+    const loader = "fetch('" + location.origin + "/connect.mjs').then(r=>r.text())" +
+      ".then(s=>import('data:text/javascript;base64,'+Buffer.from(s).toString('base64')))";
+    return 'node -e "' + loader + '" -- ' + args;
+  }
+  function showConnect() {
+    const token = localStorage.getItem(TOKEN_KEY) || '';
+    if (!RELAY || !/^[A-Za-z0-9_-]{20,}$/.test(token)) return;
+    $('connect-cmd').textContent = nodeRun('--url ' + location.origin + ' --token ' + token);
+    $('disconnect-cmd').textContent = nodeRun('--uninstall');
+    $('connectCard').classList.remove('hidden');
+  }
+  $('copyConnect').addEventListener('click', () => {
+    navigator.clipboard.writeText($('connect-cmd').textContent).then(
+      () => { $('copyConnect').textContent = 'Copied!'; setTimeout(() => { $('copyConnect').textContent = 'Copy command'; }, 1500); },
+      () => { window.getSelection().selectAllChildren($('connect-cmd')); });
   });
 
   if (RELAY && !localStorage.getItem(TOKEN_KEY)) showLogin();
+  showConnect();
   refresh();
   loadNets();
   setInterval(refresh, 3000);

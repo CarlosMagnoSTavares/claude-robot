@@ -13,6 +13,12 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 const html = read('ui/control.html');
 const css = read('ui/control.css');
 const js = read('ui/control.js');
+const installer = read('hooks/install.mjs');
+const hook = read('hooks/robot-hook.mjs');
+const EMBED = 'const EMBEDDED_HOOK = null;';
+if (!installer.includes(EMBED)) throw new Error('hooks/install.mjs lost its EMBEDDED_HOOK line');
+// Served as /connect.mjs: the installer with the hook inlined (no #! line in a data: module).
+const connect = installer.replace(/^#!.*\r?\n/, '').replace(EMBED, `const EMBEDDED_HOOK = ${JSON.stringify(hook)};`);
 
 const rawCpp = (name, body) => {
   if (body.includes(')~~~"')) throw new Error(`${name} contains the raw-string delimiter`);
@@ -34,6 +40,7 @@ writeFileSync(
     `export const PAGE_HTML = ${JSON.stringify(html.replace('__MODE__', 'relay'))};\n` +
     `export const PAGE_CSS = ${JSON.stringify(css)};\n` +
     `export const PAGE_JS = ${JSON.stringify(js)};\n` +
-    `export const ASSET_VERSION = ${JSON.stringify(sha(html + css + js))};\n`,
+    `export const CONNECT_JS = ${JSON.stringify(connect)};\n` +
+    `export const ASSET_VERSION = ${JSON.stringify(sha(html + css + js + connect))};\n`,
 );
 console.log('pages generated');

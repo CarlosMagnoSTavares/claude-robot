@@ -101,10 +101,18 @@ If the upload fails: hold **BOOT**, tap **RST**, release **BOOT**, run it again.
 
 Open `https://<your relay host>/` on any device and paste your `USER_TOKEN` once (it stays in that browser). Drive, play tricks, change faces, send messages, set the mood level, manage Wi-Fi.
 
-### 5. Connect Claude Code (MCP)
+### 5. Connect Claude Code (MCP + hooks, one command)
+
+On the online page, open **Connect Claude Code** and press **Copy command**. Paste it in a terminal (PowerShell, cmd, bash or zsh) on any PC that runs Claude Code and has Node.js 18+, then restart Claude Code. The command downloads `/connect.mjs` from your relay (the installer in `hooks/install.mjs`, with the hook inlined; it holds no secrets) and runs it with your URL and token. It:
+
+- checks the token against the relay (a wrong token changes nothing),
+- adds the `robot` MCP server for all projects (`claude mcp add --scope user ...`),
+- installs the hooks of step 6.
+
+The same panel has the command to disconnect a PC. From a clone of this repo you can run the installer directly instead:
 
 ```bash
-claude mcp add --scope user --transport http robot https://<your relay host>/mcp --header "Authorization: Bearer <USER_TOKEN>"
+node hooks/install.mjs --url https://<your relay host> --token <USER_TOKEN>
 ```
 
 Then just ask Claude: *"say hi with the robot"*, *"show me a question face when you need me"*.
@@ -125,11 +133,7 @@ Wi-Fi management is deliberately **not** exposed to Claude.
 
 ### 6. Automatic reactions (hooks)
 
-```bash
-node hooks/install.mjs --url https://<your relay host> --token <USER_TOKEN>
-```
-
-This copies the hook to `~/.claude/robot/`, saves the URL and token in `~/.claude/robot/config.json`, and adds entries to `~/.claude/settings.json`. Your existing hooks are kept, a backup is written, and it is safe to run twice. `node hooks/install.mjs --uninstall` removes them.
+Installed by step 5. The installer copies the hook to `~/.claude/robot/`, saves the URL and token in `~/.claude/robot/config.json`, and adds entries to `~/.claude/settings.json`. Your existing hooks are kept, a backup is written, and it is safe to run twice. `node hooks/install.mjs --uninstall` removes the hooks and the MCP server.
 
 | Claude Code event | Robot |
 |---|---|
