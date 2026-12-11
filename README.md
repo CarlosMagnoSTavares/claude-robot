@@ -50,7 +50,7 @@ The robot only makes an **outbound** connection, so it works behind any router o
 | 1 / 0 | Motor driver IN3 / IN4 (left wheel: back / forward) |
 | 5V, G | Battery + / - (also motor driver + / -, OLED VDD / GND) |
 
-Wired differently? Change the pins in `firmware/claude_robot/config.h`. The OLED sits upside down in the Spotpear frame, so the firmware rotates the image (`SCREEN_ROTATION`).
+Wired differently? Change the pins in `firmware/claude_robot/config.h`. Motors are never identical: if tricks leave the robot facing a different way, calibrate `RIGHT_TURN_SCALE` there (on a drawn clock: turn left and right for the same time at 70% and compare the angles). Below ~45% PWM these motors barely start, so self-initiated moves run at 70%. The OLED sits upside down in the Spotpear frame, so the firmware rotates the image (`SCREEN_ROTATION`).
 
 ## What you need
 

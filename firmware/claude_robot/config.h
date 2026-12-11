@@ -27,6 +27,11 @@ constexpr uint8_t SPEED_MIN = 30;
 constexpr uint8_t SPEED_MAX = 100;
 constexpr uint8_t SPEED_DEFAULT = 80;
 
+// Turn calibration (measured on a drawn clock): this robot turns left ~1.3x faster
+// than right, so right turns last longer. Below ~45% PWM the motors barely start,
+// which makes short pulses unpredictable: keep self-initiated moves at 70%.
+constexpr float RIGHT_TURN_SCALE = 1.30f;
+
 // Eyes look toward where the robot turns, as seen by a person facing it
 // (robot's right = viewer's left). Set false to mirror.
 constexpr bool LOOK_FROM_VIEWER = true;
@@ -38,9 +43,9 @@ constexpr const char* AP_SSID = "Desktop-Robot";
 constexpr bool ROUTINE_ENABLED = true;
 // POSIX TZ: Brasilia, UTC-3, no daylight saving time.
 constexpr const char* ROUTINE_TZ = "<-03>3";
-// Speed of the routine's tiny wheel cues; raise it if the motors only hum.
-constexpr uint8_t ROUTINE_SPEED = 45;
-constexpr uint8_t KICK_SPEED = 65;
+// Speed of the routine's tiny wheel cues (short steps keep them discreet).
+constexpr uint8_t ROUTINE_SPEED = 70;
+constexpr uint8_t KICK_SPEED = 70;
 
 // ---- On-screen texts (ASCII only: the OLED font has no accents) ----
 constexpr const char* TXT_PUT_ME_DOWN = "ME SOLTA!";

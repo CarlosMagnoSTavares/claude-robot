@@ -23,6 +23,7 @@ const MOVE_DEFAULT_MS = { f: 1000, b: 1000, l: 500, r: 500 };
 const MOVE_MIN_MS = 300;
 const MOVE_MAX_MS = 3000;
 const TURN_LOOKAHEAD_MS = 250; // firmware glances before turning
+const RIGHT_TURN_SCALE = 1.3; // firmware config.h: right turns run longer to match left ones
 const GAP_MS = 300;
 const MAX_ACTIONS = 6;
 const MAX_SAY = 400;
@@ -149,7 +150,8 @@ function actionStep(action) {
     const ms = secs === undefined ? MOVE_DEFAULT_MS[dir]
       : Math.min(MOVE_MAX_MS, Math.max(MOVE_MIN_MS, Math.round(Number(secs) * 1000)));
     const lookahead = dir === 'l' || dir === 'r' ? TURN_LOOKAHEAD_MS : 0;
-    return { cmd: { t: 'move', dir, ms, speed: MOVE_SPEED }, waitMs: ms + lookahead + GAP_MS };
+    const runs = dir === 'r' ? Math.round(ms * RIGHT_TURN_SCALE) : ms;
+    return { cmd: { t: 'move', dir, ms, speed: MOVE_SPEED }, waitMs: runs + lookahead + GAP_MS };
   }
   if (name in TRICK_MS) return { cmd: { t: 'trick', name }, waitMs: TRICK_MS[name] + GAP_MS };
   if (LOOKS[name]) return { cmd: { t: 'look', dir: LOOKS[name] }, waitMs: 900 };

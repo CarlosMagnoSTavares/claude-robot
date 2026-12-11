@@ -1,6 +1,7 @@
 #include "behavior.h"
 #include "config.h"
 #include "face.h"
+#include "motion_rules.h"
 #include "motors.h"
 #include <Preferences.h>
 
@@ -10,7 +11,7 @@ constexpr uint32_t ATTN_MAX_MS = 300000;
 constexpr uint32_t IDLE_NORMAL_MIN_MS = 120000, IDLE_NORMAL_MAX_MS = 300000;
 constexpr uint32_t IDLE_PARTY_MIN_MS = 45000, IDLE_PARTY_MAX_MS = 120000;
 constexpr uint8_t TRICK_SPEED = 80;
-constexpr uint8_t IDLE_SPEED = 55;
+constexpr uint8_t IDLE_SPEED = 70;  // below ~45% the motors barely start
 // Visual-only fidgets (no wheels) keep the face lively between tricks.
 constexpr uint32_t FIDGET_QUIET_MIN_MS = 15000, FIDGET_QUIET_MAX_MS = 30000;
 constexpr uint32_t FIDGET_NORMAL_MIN_MS = 6000, FIDGET_NORMAL_MAX_MS = 15000;
@@ -45,7 +46,8 @@ static const Step PARTY[] = {S_('l', 180), S_('r', 180), S_('l', 180), S_('r', 1
                              S_('b', 260), S_(0, 90),    S_('l', 420), S_(0, 120),   S_('r', 420), S_(0, 120),
                              S_('f', 180), S_('b', 180), S_('f', 180), S_('b', 180), S_('l', 150), S_('r', 150),
                              S_(0, 120)};
-static const Step SPIN[] = {S_('l', 520), S_(0, 80), S_('l', 520), S_(0, 80), S_('l', 520)};
+// ~500 deg/s at 80%: three 480 ms bursts = two full turns, ending where it started.
+static const Step SPIN[] = {S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80), S_('l', 480)};
 static const Step SPIN_SMALL[] = {S_('l', 300), S_(0, 150), S_('r', 300)};
 static const Step NOD[] = {SL('f', 120, South), SL('b', 120, North), SL('f', 120, South), SL('b', 120, Center)};
 static const Step SHAKE[] = {SL('l', 100, West), SL('r', 100, East), SL('l', 100, West), SL('r', 100, Center)};
@@ -123,7 +125,7 @@ static void seqUpdate() {
   const Step& st = seq.steps[seq.index++];
   if (st.look >= 0) faceLook((LookDir)st.look, st.ms + 300);
   driveDir(st.dir, seq.speed);
-  seq.nextMs = millis() + st.ms;
+  seq.nextMs = millis() + stepMs(st.dir, st.ms, RIGHT_TURN_SCALE);
 }
 
 // ---- State ----

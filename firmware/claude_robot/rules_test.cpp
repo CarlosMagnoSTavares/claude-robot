@@ -111,3 +111,12 @@ constexpr bool learnsANewRestingTilt() {
   return jiggle(d, 300) == PickupEvent::None || d.held;  // still works afterwards
 }
 static_assert(learnsANewRestingTilt());
+
+// ---- Motion: right turns last longer to match left turns (calibrated, config.h) ----
+#include "motion_rules.h"
+static_assert(stepMs('l', 100, 1.30f) == 100);
+static_assert(stepMs('f', 400, 1.30f) == 400);
+static_assert(stepMs('r', 100, 1.30f) == 130);
+static_assert(stepMs('r', 3000, 1.30f) == 3900);
+static_assert(stepMs('r', 60000, 1.30f) == 65535, "clamped to the step's 16-bit range");
+static_assert(stepMs(0, 500, 1.30f) == 500, "pauses are not scaled");
