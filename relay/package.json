@@ -1,0 +1,21 @@
+{
+  "name": "claude-robot-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  },
+  "allowScripts": {
+    "workerd@1.20261208.1": true,
+    "esbuild@0.28.2": true
+  }
+}

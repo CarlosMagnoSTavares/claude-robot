@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Claude Robot</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body data-mode="__MODE__">
+<header>
+  <h1>Claude Robot</h1>
+  <div id="status" class="status">connecting...</div>
+</header>
+
+<section id="login" class="card hidden">
+  <h2>Access token</h2>
+  <input id="token" type="password" autocomplete="current-password" placeholder="Paste your USER_TOKEN">
+  <button id="saveToken" class="primary">Save</button>
+</section>
+
+<main id="app">
+  <section class="card">
+    <h2>Drive</h2>
+    <div class="pad">
+      <span></span><button class="dir" data-dir="f">&#9650;</button><span></span>
+      <button class="dir" data-dir="l">&#9664;</button>
+      <button class="stop" data-cmd='{"t":"stop"}'>&#9632;</button>
+      <button class="dir" data-dir="r">&#9654;</button>
+      <span></span><button class="dir" data-dir="b">&#9660;</button><span></span>
+    </div>
+    <label class="row">Speed <input id="speed" type="range" min="30" max="100" step="5" value="80"> <b id="speedVal">80%</b></label>
+  </section>
+
+  <section class="card">
+    <h2>Tricks</h2>
+    <div class="grid" id="tricks"></div>
+  </section>
+
+  <section class="card">
+    <h2>Mood level</h2>
+    <div class="grid three" id="levels"></div>
+    <p class="hint">Quiet: faces only, never moves by itself. Normal: small idle tricks. Party: more and bigger.</p>
+  </section>
+
+  <section class="card">
+    <h2>Faces</h2>
+    <div class="grid" id="faces"></div>
+  </section>
+
+  <section class="card">
+    <h2>Message</h2>
+    <input id="msgText" maxlength="63" placeholder="Short text for the screen">
+    <div class="grid two">
+      <button id="msgShow">Show message</button>
+      <button id="msgClear" data-cmd='{"t":"face","expr":"neutral"}'>Back to eyes</button>
+    </div>
+    <input id="attnText" maxlength="21" placeholder="Attention text (optional)">
+    <div class="grid two">
+      <button id="attnOn" class="primary">Get attention</button>
+      <button data-cmd='{"t":"attn_clear"}'>Clear attention</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Claude events (test)</h2>
+    <div class="grid three">
+      <button data-cmd='{"t":"event","e":"working"}'>Working</button>
+      <button data-cmd='{"t":"event","e":"waiting"}'>Waiting</button>
+      <button data-cmd='{"t":"event","e":"done"}'>Done</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Wi-Fi networks <small>(up to 5)</small></h2>
+    <ul id="nets" class="nets"></ul>
+    <input id="netSsid" maxlength="32" placeholder="Network name (SSID)" autocomplete="off">
+    <input id="netPass" maxlength="63" type="password" placeholder="Password (8+ chars, empty if open)" autocomplete="new-password">
+    <div class="grid two">
+      <button id="netAdd" class="primary">Save network</button>
+      <button id="reboot">Reboot robot</button>
+    </div>
+    <p class="hint">Saved networks are tried on boot, strongest first. Passwords are never shown again.</p>
+  </section>
+</main>
+<p id="toast" class="toast"></p>
+<script src="/app.js"></script>
+</body>
+</html>

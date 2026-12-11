@@ -1,0 +1,272 @@
+#include "face.h"
+#include "config.h"
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+class FaceDisplay;
+static void drawOverlay(FaceDisplay& d);
+
+// RoboEyes is a template over the display type and calls display() at the end of
+// every frame; shadowing display() here lets us draw overlays on top of the eyes.
+class FaceDisplay : public Adafruit_SSD1306 {
+ public:
+  FaceDisplay() : Adafruit_SSD1306(128, 64, &Wire, -1) {}
+  void display() {
+    drawOverlay(*this);
+    Adafruit_SSD1306::display();
+  }
+};
+
+#include "FluxGarage_RoboEyes.h"  // defines N, E, DEFAULT... macros: keep below our names
+
+static FaceDisplay oled;
+static RoboEyes<FaceDisplay> eyes(oled);
+
+static const char* const EXPR_NAMES[] = {
+  "neutral", "happy", "sad", "angry", "tired", "surprised", "curious",
+  "confused", "thinking", "love", "question", "sleepy"};
+static const char* const LOOK_NAMES[] = {"c", "n", "ne", "e", "se", "s", "sw", "w", "nw"};
+
+static inline bool due(uint32_t t) { return (int32_t)(millis() - t) >= 0; }
+
+static Expr cur = Expr::Neutral;
+static Expr base = Expr::Neutral;
+static uint32_t exprUntil = 0;
+static uint32_t lookUntil = 0;
+static uint32_t animAt = 0;
+static bool animFlip = false;
+
+static struct {
+  char lines[3][22];
+  uint8_t n;
+  bool big;
+  uint32_t until;
+  bool on;
+} msg;
+
+static char caption[22] = "";
+static uint32_t captionUntil = 0;
+static bool offlineDot = false;
+static bool overlayEyes = true;  // false while drawing message/hearts frames
+static uint32_t frameAt = 0;
+
+bool exprFromName(const char* s, Expr& out) {
+  for (uint8_t i = 0; i < (uint8_t)Expr::Count; i++) {
+    if (strcmp(s, EXPR_NAMES[i]) == 0) { out = (Expr)i; return true; }
+  }
+  return false;
+}
+
+const char* exprName(Expr e) {
+  return (uint8_t)e < (uint8_t)Expr::Count ? EXPR_NAMES[(uint8_t)e] : "neutral";
+}
+
+bool lookFromName(const char* s, LookDir& out) {
+  for (uint8_t i = 0; i < 9; i++) {
+    if (strcmp(s, LOOK_NAMES[i]) == 0) { out = (LookDir)i; return true; }
+  }
+  return false;
+}
+
+static bool idleAllowed(Expr e) {
+  return e == Expr::Neutral || e == Expr::Happy || e == Expr::Tired;
+}
+
+static void resetShape() {
+  eyes.setWidth(36, 36);
+  eyes.setHeight(36, 36);
+  eyes.setBorderradius(8, 8);
+  eyes.setCuriosity(false);
+  eyes.setMood(DEFAULT);
+  eyes.setPosition(DEFAULT);
+  eyes.setAutoblinker(ON, 3, 2);
+}
+
+static void applyExpr(Expr e) {
+  cur = e;
+  animAt = millis();
+  resetShape();
+  eyes.open();
+  switch (e) {
+    case Expr::Happy: eyes.setMood(HAPPY); break;
+    case Expr::Sad: eyes.setMood(TIRED); eyes.setPosition(S); break;
+    case Expr::Angry: eyes.setMood(ANGRY); break;
+    case Expr::Tired: eyes.setMood(TIRED); break;
+    case Expr::Surprised:
+      eyes.setWidth(30, 30);
+      eyes.setHeight(46, 46);
+      eyes.setBorderradius(15, 15);
+      break;
+    case Expr::Curious: eyes.setCuriosity(true); break;
+    case Expr::Question: eyes.setCuriosity(true); eyes.setPosition(W); break;
+    case Expr::Sleepy:
+      eyes.setMood(TIRED);
+      eyes.setHeight(18, 18);
+      eyes.setAutoblinker(ON, 6, 3);
+      break;
+    default: break;
+  }
+  eyes.setIdleMode(idleAllowed(e) && !lookUntil, 2, 2);
+}
+
+void faceSetExpr(Expr e, uint32_t ms) {
+  exprUntil = ms ? millis() + ms : 0;
+  if (!ms) base = e;
+  applyExpr(e);
+}
+
+void faceSetBase(Expr e) { base = e; }
+Expr faceExpr() { return cur; }
+
+void faceLook(LookDir d, uint32_t holdMs) {
+  eyes.setIdleMode(false);
+  eyes.setPosition((uint8_t)d);
+  lookUntil = millis() + (holdMs ? holdMs : 3000);
+}
+
+void faceLaugh() { eyes.anim_laugh(); }
+void faceConfused() { eyes.anim_confused(); }
+void faceClose() { eyes.setAutoblinker(OFF); eyes.setIdleMode(false); eyes.close(); }
+void faceOpen() { applyExpr(cur); }
+
+static void copyLine(char* dst, const char* src) {
+  uint8_t i = 0;
+  for (; src && src[i] && i < 21; i++) {
+    const char c = src[i];
+    dst[i] = (c >= 0x20 && c <= 0x7E) ? c : '?';
+  }
+  dst[i] = 0;
+}
+
+void faceShowMessage(const char* const* lines, uint8_t n, bool big, uint16_t secs) {
+  msg.n = n > 3 ? 3 : n;
+  for (uint8_t i = 0; i < msg.n; i++) copyLine(msg.lines[i], lines[i]);
+  msg.big = big && msg.n <= 2;
+  msg.until = millis() + (uint32_t)constrain(secs, 2, 60) * 1000UL;
+  msg.on = msg.n > 0;
+}
+
+void faceClearMessage() { msg.on = false; }
+
+void faceSetCaption(const char* text, uint16_t secs) {
+  copyLine(caption, text);
+  captionUntil = (secs && caption[0]) ? millis() + secs * 1000UL : 0;
+}
+
+void faceSetDim(bool dim) { oled.dim(dim); }
+void faceSetOfflineDot(bool on) { offlineDot = on; }
+
+static void printCentered(FaceDisplay& d, const char* s, int16_t y, uint8_t size) {
+  const int16_t w = (int16_t)strlen(s) * 6 * size;
+  d.setTextSize(size);
+  d.setCursor((128 - w) / 2, y);
+  d.print(s);
+}
+
+static void drawOverlay(FaceDisplay& d) {
+  d.setTextColor(SSD1306_WHITE);
+  if (overlayEyes && cur == Expr::Question) {
+    // Eyes sit left (position W); the mark goes in the free space on the right.
+    d.fillRect(100, 8, 28, 40, SSD1306_BLACK);
+    d.setTextSize(4);
+    d.setCursor(104, 12);
+    d.print('?');
+  }
+  if (caption[0]) {
+    d.fillRect(0, 55, 128, 9, SSD1306_BLACK);
+    printCentered(d, caption, 56, 1);
+  }
+  if (offlineDot) d.drawCircle(124, 3, 2, SSD1306_WHITE);
+}
+
+static void drawHeart(FaceDisplay& d, int16_t cx, int16_t cy, int16_t r) {
+  d.fillCircle(cx - r, cy, r, SSD1306_WHITE);
+  d.fillCircle(cx + r, cy, r, SSD1306_WHITE);
+  d.fillTriangle(cx - 2 * r, cy + 1, cx + 2 * r, cy + 1, cx, cy + 2 * r + r, SSD1306_WHITE);
+}
+
+static void renderMessage() {
+  overlayEyes = false;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  const uint8_t size = msg.big ? 2 : 1;
+  const int16_t lineH = msg.big ? 20 : 12;
+  int16_t y = (64 - (int16_t)msg.n * lineH) / 2 + 2;
+  for (uint8_t i = 0; i < msg.n; i++, y += lineH) printCentered(oled, msg.lines[i], y, size);
+  oled.display();
+  overlayEyes = true;
+}
+
+static void renderHearts() {
+  overlayEyes = false;
+  oled.clearDisplay();
+  const int16_t r = ((millis() / 300) % 2) ? 9 : 8;  // gentle pulse
+  drawHeart(oled, 38, 24, r);
+  drawHeart(oled, 90, 24, r);
+  oled.display();
+  overlayEyes = true;
+}
+
+static void animate() {
+  if (lookUntil) return;
+  const uint32_t now = millis();
+  switch (cur) {
+    case Expr::Thinking:
+      if (due(animAt)) {
+        eyes.setPosition(animFlip ? NE : NW);
+        animFlip = !animFlip;
+        animAt = now + 1500;
+      }
+      break;
+    case Expr::Curious:
+      if (due(animAt)) {
+        eyes.setPosition(animFlip ? E : W);
+        animFlip = !animFlip;
+        animAt = now + 1200;
+      }
+      break;
+    case Expr::Confused:
+      if (due(animAt)) {
+        eyes.anim_confused();
+        animAt = now + 2000;
+      }
+      break;
+    default: break;
+  }
+}
+
+void faceInit() {
+  Wire.begin(PIN_SDA, PIN_SCL);
+  oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);
+  oled.setRotation(SCREEN_ROTATION);
+  oled.clearDisplay();
+  oled.display();
+  eyes.begin(128, 64, 50);
+  applyExpr(Expr::Neutral);
+}
+
+void faceUpdate() {
+  if (exprUntil && due(exprUntil)) {
+    exprUntil = 0;
+    applyExpr(base);
+  }
+  if (lookUntil && due(lookUntil)) {
+    lookUntil = 0;
+    applyExpr(cur);
+  }
+  if (msg.on && due(msg.until)) msg.on = false;
+  if (captionUntil && due(captionUntil)) {
+    caption[0] = 0;
+    captionUntil = 0;
+  }
+  animate();
+
+  if (msg.on || cur == Expr::Love) {
+    if (!due(frameAt)) return;
+    frameAt = millis() + 100;
+    msg.on ? renderMessage() : renderHearts();
+    return;
+  }
+  eyes.update();
+}

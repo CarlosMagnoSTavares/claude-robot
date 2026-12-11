@@ -1,0 +1,215 @@
+'use strict';
+(() => {
+  const RELAY = document.body.dataset.mode === 'relay';
+  const $ = (id) => document.getElementById(id);
+  const TOKEN_KEY = 'robotToken';
+
+  const TRICKS = ['dance', 'wiggle', 'party', 'spin', 'nod', 'shake', 'look_around', 'yawn', 'rest'];
+  const FACES = ['neutral', 'happy', 'sad', 'angry', 'tired', 'surprised', 'curious',
+    'confused', 'thinking', 'love', 'question', 'sleepy'];
+  const LEVELS = ['quiet', 'normal', 'party'];
+
+  const label = (s) => s.replace('_', ' ').replace(/^./, (c) => c.toUpperCase());
+
+  let toastTimer = 0;
+  function toast(text) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  function headers() {
+    const h = { 'Content-Type': 'application/json' };
+    if (RELAY) h.Authorization = 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || '');
+    return h;
+  }
+
+  async function send(cmd, quiet) {
+    try {
+      const res = await fetch(RELAY ? '/api/cmd' : '/cmd', {
+        method: 'POST', headers: headers(), body: JSON.stringify(cmd),
+      });
+      if (res.status === 401) { showLogin(); return null; }
+      const data = await res.json();
+      if (!data.ok && !quiet) toast(data.error || 'failed');
+      return data;
+    } catch (e) {
+      if (!quiet) toast('no connection');
+      return null;
+    }
+  }
+
+  // ASCII only: the OLED font has no accents.
+  // Same rules as relay/src/commands.ts toAscii.
+  const PUNCT = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"',
+    '–': '-', '—': '-', '−': '-', 'ß': 'ss', '«': '"', '»': '"' };
+  function toAscii(s) {
+    return s.replace(/\s+/g, ' ').normalize('NFKD').replace(/\p{M}/gu, '')
+      .replace(/[‘’‚“”„–—−ß«»]/g, (c) => PUNCT[c])
+      .replace(/[^\x20-\x7e]/g, '').replace(/ +/g, ' ').trim();
+  }
+
+  function wrap(text, width, maxLines) {
+    const lines = [];
+    let line = '';
+    for (let word of text.split(' ')) {
+      while (word.length > width) {
+        if (line) { lines.push(line); line = ''; }
+        lines.push(word.slice(0, width));
+        word = word.slice(width);
+      }
+      if (!word) continue;
+      if (!line) line = word;
+      else if (line.length + 1 + word.length <= width) line += ' ' + word;
+      else { lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+    if (lines.length > maxLines) {
+      const cut = lines.slice(0, maxLines);
+      cut[maxLines - 1] = cut[maxLines - 1].slice(0, width - 3) + '...';
+      return cut;
+    }
+    return lines;
+  }
+
+  function messageCmd(raw) {
+    const text = toAscii(raw);
+    if (!text) return null;
+    const big = wrap(text, 10, 3);
+    if (big.length <= 2 && !text.split(' ').some((w) => w.length > 10)) {
+      return { t: 'msg', lines: big, big: true, secs: 8 };
+    }
+    return { t: 'msg', lines: wrap(text, 21, 3), big: false, secs: 8 };
+  }
+
+  function fillGrid(id, items, toCmd) {
+    const grid = $(id);
+    for (const item of items) {
+      const b = document.createElement('button');
+      b.textContent = label(item);
+      b.dataset.value = item;
+      b.addEventListener('click', () => send(toCmd(item)).then(refreshSoon));
+      grid.appendChild(b);
+    }
+  }
+
+  // ---- Drive pad: hold to move, release to stop ----
+  let holdTimer = 0;
+  function startMove(dir) {
+    const speed = Number($('speed').value);
+    const go = () => send({ t: 'move', dir, ms: 3000, speed }, true);
+    go();
+    clearInterval(holdTimer);
+    holdTimer = setInterval(go, 2500);
+  }
+  function stopMove() {
+    if (!holdTimer) return;
+    clearInterval(holdTimer);
+    holdTimer = 0;
+    send({ t: 'stop' }, true);
+  }
+  for (const b of document.querySelectorAll('.dir')) {
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); startMove(b.dataset.dir); });
+    b.addEventListener('pointerup', stopMove);
+    b.addEventListener('pointercancel', stopMove);
+    b.addEventListener('lostpointercapture', stopMove);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  // A release can be missed when the tab or window loses focus: never keep driving.
+  window.addEventListener('blur', stopMove);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopMove(); });
+  $('speed').addEventListener('input', () => { $('speedVal').textContent = $('speed').value + '%'; });
+
+  for (const b of document.querySelectorAll('[data-cmd]')) {
+    b.addEventListener('click', () => send(JSON.parse(b.dataset.cmd)));
+  }
+
+  fillGrid('tricks', TRICKS, (name) => ({ t: 'trick', name }));
+  fillGrid('faces', FACES, (expr) => ({ t: 'face', expr, secs: 0 }));
+  fillGrid('levels', LEVELS, (level) => ({ t: 'level', level }));
+
+  $('msgShow').addEventListener('click', () => {
+    const cmd = messageCmd($('msgText').value);
+    if (cmd) send(cmd);
+  });
+  $('attnOn').addEventListener('click', () => send({ t: 'attn', text: toAscii($('attnText').value).slice(0, 21) }));
+
+  // ---- Wi-Fi networks ----
+  async function loadNets() {
+    const data = await send({ t: 'wifi_list' }, true);
+    const ul = $('nets');
+    ul.textContent = '';
+    if (!data || !data.ok) return;
+    for (const n of data.nets) {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = n.ssid;
+      if (n.ssid === data.current) {
+        const tag = document.createElement('b');
+        tag.textContent = 'connected';
+        name.appendChild(tag);
+      }
+      const rm = document.createElement('button');
+      rm.textContent = 'Remove';
+      rm.addEventListener('click', async () => {
+        const r = await send({ t: 'wifi_remove', ssid: n.ssid });
+        if (r && r.ok) { toast('Removed'); loadNets(); }
+      });
+      li.append(name, rm);
+      ul.appendChild(li);
+    }
+  }
+  $('netAdd').addEventListener('click', async () => {
+    const ssid = $('netSsid').value.trim();
+    const pass = $('netPass').value;
+    const r = await send({ t: 'wifi_add', ssid, pass });
+    if (r && r.ok) { toast('Saved'); $('netPass').value = ''; $('netSsid').value = ''; loadNets(); }
+  });
+  $('reboot').addEventListener('click', () => send({ t: 'reboot' }).then(() => toast('Rebooting...')));
+
+  // ---- Status ----
+  async function refresh() {
+    let st = null;
+    if (RELAY) {
+      try {
+        const res = await fetch('/api/status', { headers: headers() });
+        if (res.status === 401) { showLogin(); return; }
+        st = await res.json();
+      } catch (e) { st = null; }
+    } else {
+      st = await send({ t: 'status' }, true);
+      if (st) st.online = true;
+    }
+    const el = $('status');
+    if (!st || !st.online) {
+      el.textContent = RELAY ? 'robot offline' : 'no connection';
+      el.className = 'status off';
+      return;
+    }
+    el.className = 'status on';
+    el.textContent = st.ssid ? `online · ${st.ssid} · ${st.rssi} dBm` : 'online · hotspot';
+    for (const b of $('levels').children) b.classList.toggle('active', b.dataset.value === st.level);
+  }
+  let refreshTimer = 0;
+  function refreshSoon() { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 400); }
+
+  function showLogin() {
+    $('login').classList.remove('hidden');
+    $('app').classList.add('hidden');
+  }
+  $('saveToken').addEventListener('click', () => {
+    localStorage.setItem(TOKEN_KEY, $('token').value.trim());
+    $('token').value = '';
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    refresh();
+    loadNets();
+  });
+
+  if (RELAY && !localStorage.getItem(TOKEN_KEY)) showLogin();
+  refresh();
+  loadNets();
+  setInterval(refresh, 3000);
+})();

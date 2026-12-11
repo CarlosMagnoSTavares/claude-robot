@@ -1,0 +1,171 @@
+# Claude Robot
+
+Give your Claude a body. This turns the **Spotpear ESP32-C3 Mini Robot Car B** (a tiny two-wheeled desk robot with a 0.96" OLED face) into the physical companion of [Claude Code](https://claude.com/claude-code):
+
+- Claude can **drive it, change its face, show short messages and call for your attention** through an MCP server.
+- It **reacts on its own** to what Claude is doing: thinking eyes while Claude works, a "?" and a wiggle when Claude needs you, a happy nod when a task is done.
+- When nobody drives it, it does **small idle tricks** (look around, yawn, wiggle…) and gets sleepy after 10 minutes.
+- It joins **any normal Wi-Fi** (up to 5 saved networks), so it works at home, at the office or on your phone's hotspot. You control it from anywhere through a small Cloudflare relay.
+- **English control page** on your phone, online (with a token) and offline (setup hotspot).
+
+Daily usage guide in Portuguese: [MANUAL.md](MANUAL.md).
+
+> Hardware, wiring and stock firmware come from Spotpear: [Spotpear/ESP32-C3-Mini-Robot-Car-B](https://github.com/Spotpear/ESP32-C3-Mini-Robot-Car-B) · [product wiki](https://spotpear.com/wiki/ESP32-C3-0.96-inch-Robot-LCD-Display.html). Build the **Basic** version with their [wiring diagram](https://github.com/Spotpear/ESP32-C3-Mini-Robot-Car-B/blob/main/Hardware/Basic_Version-Wiring_Diagram.png) and [assembly video](https://github.com/Spotpear/ESP32-C3-Mini-Robot-Car-B/blob/main/wiki-video.mp4) first, then come back here.
+
+## How it works
+
+```
+ Claude Code (any PC) ──MCP over HTTPS──┐
+ Claude Code hooks ─────HTTPS POST──────┤
+ Phone browser ─────────HTTPS───────────┤
+                                        ▼
+                  Cloudflare Worker + Durable Object (relay/)
+                                        ▲
+                 outbound WSS (the robot keeps it open, reconnects)
+                                        │
+                          ESP32-C3 robot (firmware/)
+```
+
+The robot only makes an **outbound** connection, so it works behind any router or office NAT that allows normal HTTPS. Commands are validated by the relay, then executed by the firmware. Nothing is queued: if the robot is offline you get "robot offline", and it never replays stale moves later.
+
+| Folder | What |
+|---|---|
+| `firmware/claude_robot/` | Arduino sketch (ESP32 core 3.x): motors, eyes, tricks, Wi-Fi, relay client, setup hotspot |
+| `relay/` | Cloudflare Worker: robot WebSocket hub, REST API, online page, MCP server, hook events |
+| `ui/` | The control page (one source for both the hotspot and the online page; `scripts/gen-pages.mjs` builds both) |
+| `hooks/` | Claude Code hook script + installer |
+| `scripts/` | Windows PowerShell build/flash/backup/rollback helpers |
+
+## What you need
+
+- The robot, assembled (Basic version), and a USB-C **data** cable.
+- A free [Cloudflare](https://dash.cloudflare.com/sign-up) account (Workers free plan is enough). A domain on Cloudflare is optional but recommended: some office networks block `*.workers.dev`.
+- Node.js 20+, Python 3 with `pip install esptool`, and [Arduino CLI](https://arduino.github.io/arduino-cli/) with the ESP32 core:
+  ```
+  arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+  arduino-cli core update-index
+  arduino-cli core install esp32:esp32@3.3.12
+  arduino-cli lib install "Adafruit SSD1306" "Adafruit GFX Library" "ArduinoJson" "WebSockets"
+  ```
+- Claude Code.
+
+The scripts are PowerShell (Windows). On macOS/Linux run the same `arduino-cli` / `esptool` commands by hand (the FQBN is in `scripts/common.ps1`).
+
+## Setup
+
+### 1. Deploy the relay
+
+```bash
+cd relay
+npm install
+cp wrangler.example.jsonc wrangler.jsonc   # PowerShell: copy wrangler.example.jsonc wrangler.jsonc
+# Two random secrets: one for the robot, one for you (Claude Code, hooks, web page).
+node -e "const t=()=>require('crypto').randomBytes(32).toString('base64url');require('fs').writeFileSync('.dev.vars','DEVICE_TOKEN='+t()+'\nUSER_TOKEN='+t()+'\n')"
+```
+
+Optional: in `relay/wrangler.jsonc`, uncomment `routes` and set your own domain (for example `robot.yourdomain.com`, which must be a zone in your Cloudflare account). Without it, the relay lives at `https://claude-robot-relay.<your-subdomain>.workers.dev`. Then:
+
+```bash
+npx wrangler login
+npx wrangler deploy --secrets-file .dev.vars
+npm test   # optional
+```
+
+`.dev.vars` and `wrangler.jsonc` are git-ignored. Keep `.dev.vars` secret: `USER_TOKEN` controls your robot.
+
+### 2. Flash the firmware
+
+```powershell
+copy firmware\claude_robot\secrets.example.h firmware\claude_robot\secrets.h
+```
+
+Fill in `secrets.h`: `RELAY_HOST` (your relay host, no `https://`), `DEVICE_TOKEN` (from `.dev.vars`) and, optionally, your home Wi-Fi as `SEED_SSID` / `SEED_PASS` so the first boot connects without setup. `secrets.h` is git-ignored.
+
+Plug the robot in and run:
+
+```powershell
+.\scripts\backup-flash.ps1   # optional: full 4 MB backup of what is on the robot now
+.\scripts\flash.ps1          # builds and flashes; finds the robot's COM port by itself
+```
+
+If the upload fails: hold **BOOT**, tap **RST**, release **BOOT**, run it again. While the chip is in download mode a wheel may spin by itself; that is normal and stops when the firmware boots.
+
+### 3. Wi-Fi
+
+- The robot tries its saved networks (strongest first). The screen shows its IP when it is online.
+- If none is found, it opens the open hotspot **`Desktop-Robot`** and the screen says `Setup: Desktop-Robot`. Join it with your phone, the page opens (or go to `http://192.168.4.1`), add your network under **Wi-Fi networks**, then **Reboot robot**.
+- Once online, manage the 5 networks from the online page (for example add your office Wi-Fi while at home). Passwords are write-only.
+- Works with normal password networks (WPA2/WPA3 Personal). Enterprise logins and "click to accept" portals are not supported: use your phone's hotspot there.
+
+### 4. Online page
+
+Open `https://<your relay host>/` on any device and paste your `USER_TOKEN` once (it stays in that browser). Drive, play tricks, change faces, send messages, set the mood level, manage Wi-Fi.
+
+### 5. Connect Claude Code (MCP)
+
+```bash
+claude mcp add --scope user --transport http robot https://<your relay host>/mcp --header "Authorization: Bearer <USER_TOKEN>"
+```
+
+Then just ask Claude: *"say hi with the robot"*, *"show me a question face when you need me"*.
+
+| Tool | Does |
+|---|---|
+| `robot_status` | online?, Wi-Fi, signal, level, face |
+| `move` | forward/back/left/right, 100–3000 ms, speed 30–100% |
+| `stop` | stop the wheels |
+| `set_face` | neutral, happy, sad, angry, tired, surprised, curious, confused, thinking, love, question, sleepy |
+| `look` | point the eyes (robot's point of view) |
+| `show_message` | short text on the screen (ASCII; accents are removed) |
+| `get_attention` / `clear_attention` | "?" face + wiggle + text, repeats every 20 s, up to 5 min |
+| `do_trick` | dance, wiggle, party, spin, nod, shake, look_around, yawn, rest |
+| `set_level` | quiet / normal / party |
+
+Wi-Fi management is deliberately **not** exposed to Claude.
+
+### 6. Automatic reactions (hooks)
+
+```bash
+node hooks/install.mjs --url https://<your relay host> --token <USER_TOKEN>
+```
+
+This copies the hook to `~/.claude/robot/`, saves the URL and token in `~/.claude/robot/config.json`, and adds entries to `~/.claude/settings.json`. Your existing hooks are kept, a backup is written, and it is safe to run twice. `node hooks/install.mjs --uninstall` removes them.
+
+| Claude Code event | Robot |
+|---|---|
+| You send a prompt / a tool finishes | thinking eyes |
+| Permission request or a question for you | "?" face + wiggle + "Need you!" |
+| Claude finishes | happy (quiet), nod (normal), dance (party) |
+
+With several Claude sessions open, "needs you" wins over "working". Only `session_id` and the event name leave your PC: never prompts, file contents or tool output. The hook sends from a detached process and always exits 0, so a dead network never slows or breaks Claude Code.
+
+## Mood levels
+
+| Level | Idle tricks | Attention / events |
+|---|---|---|
+| `quiet` | none, faces only | faces only, no motion |
+| `normal` (default) | every 2–5 min, tiny | small wiggle, nod when done |
+| `party` | every 45 s–2 min | dance when done |
+
+Every move is capped at 3 s, idle tricks end where they started, and the wheels stop at once if the connection drops. Timings live at the top of `firmware/claude_robot/behavior.cpp`.
+
+## Back to the stock firmware
+
+```powershell
+.\scripts\rollback.ps1   # downloads Spotpear's ROBOOT.bin and flashes it at 0x0
+```
+
+## Troubleshooting
+
+- **Screen shows a small circle in the top-right corner:** online on Wi-Fi but not connected to the relay. Check `RELAY_HOST` / `DEVICE_TOKEN` in `secrets.h` and that the relay is deployed.
+- **A wheel turns the wrong way:** flip `LEFT_INVERT` / `RIGHT_INVERT` in `config.h`.
+- **Eyes look the "wrong" way when turning:** flip `LOOK_FROM_VIEWER` in `config.h`.
+- **Office Wi-Fi works but the robot stays offline:** the network may block `workers.dev` or WebSockets. Use a custom domain, or the phone hotspot.
+
+## Credits and license
+
+- Robot hardware, wiring and stock firmware: [Spotpear](https://github.com/Spotpear/ESP32-C3-Mini-Robot-Car-B) (not redistributed here).
+- Eyes: [FluxGarage RoboEyes](https://github.com/FluxGarage/RoboEyes) by Dennis Hoelscher, GPL-3.0 (bundled in `firmware/claude_robot/`).
+- Libraries: Adafruit SSD1306 & GFX, ArduinoJson, arduinoWebSockets (links2004), Cloudflare Workers.
+
+This project is licensed under the **GNU GPL v3.0** (see `LICENSE`), because the firmware includes RoboEyes (GPL-3.0).

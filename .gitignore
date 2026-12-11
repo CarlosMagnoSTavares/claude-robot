@@ -1,0 +1,13 @@
+firmware/claude_robot/secrets.h
+firmware/build/
+relay/node_modules/
+relay/.dev.vars
+relay/.wrangler/
+vendor/backup/
+.superpowers/
+firmware/claude_robot/build/
+*.bin
+!vendor/spotpear/ROBOOT.bin
+scripts/local.ps1
+vendor/
+docs/superpowers/

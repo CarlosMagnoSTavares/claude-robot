@@ -1,0 +1,35 @@
+#pragma once
+#include <Arduino.h>
+
+// ---- Pins (Spotpear ESP32-C3 Mini Robot Car B, Basic wiring) ----
+constexpr uint8_t PIN_SDA = 8;
+constexpr uint8_t PIN_SCL = 9;
+constexpr uint8_t OLED_ADDR = 0x3C;
+// 0 or 2 (180 degrees). The Spotpear frame mounts the OLED upside down.
+constexpr uint8_t SCREEN_ROTATION = 2;
+
+// Wheel pins, from stock motorWifi(): forward = GPIO0 + GPIO3.
+constexpr uint8_t PIN_L_FWD = 0;
+constexpr uint8_t PIN_L_BACK = 1;
+constexpr uint8_t PIN_R_FWD = 3;
+constexpr uint8_t PIN_R_BACK = 2;
+// Flip if a wheel turns the wrong way.
+constexpr bool LEFT_INVERT = false;
+constexpr bool RIGHT_INVERT = false;
+
+constexpr uint32_t PWM_FREQ = 1000;
+constexpr uint8_t PWM_RES = 8;
+
+// ---- Motion limits ----
+constexpr uint16_t MOVE_MIN_MS = 100;
+constexpr uint16_t MOVE_MAX_MS = 3000;
+constexpr uint8_t SPEED_MIN = 30;
+constexpr uint8_t SPEED_MAX = 100;
+constexpr uint8_t SPEED_DEFAULT = 80;
+
+// Eyes look toward where the robot turns, as seen by a person facing it
+// (robot's right = viewer's left). Set false to mirror.
+constexpr bool LOOK_FROM_VIEWER = true;
+
+// ---- Hotspot ----
+constexpr const char* AP_SSID = "Desktop-Robot";

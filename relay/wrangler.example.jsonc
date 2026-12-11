@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "claude-robot-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Optional: serve the relay on your own domain (some office networks block *.workers.dev):
+  // "routes": [{ "pattern": "robot.example.com", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "RobotHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RobotHub"] }],
+  "observability": { "enabled": true }
+}
