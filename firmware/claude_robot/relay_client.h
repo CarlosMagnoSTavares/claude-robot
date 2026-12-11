@@ -6,3 +6,4 @@ void relayInit();
 void relayStop();
 void relayLoop();
 bool relayConnected();
+void relayNotifyStatus();  // send a status frame on the next loop

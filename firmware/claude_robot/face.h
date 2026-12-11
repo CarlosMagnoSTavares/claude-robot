@@ -32,3 +32,8 @@ void faceShowMessage(const char* const* lines, uint8_t n, bool big, uint16_t sec
 void faceClearMessage();
 void faceSetCaption(const char* text, uint16_t secs);  // "" clears; secs = 0: until cleared
 void faceSetOfflineDot(bool on);
+void faceSetDim(bool dim);
+void faceSetSleep(bool on);   // eyes closed, floating "Zzz", dimmed; false wakes up
+bool faceSleeping();
+void faceSetProgress(int8_t pct);  // thin line at the bottom, 0..99; -1 hides it
+void faceShowFood(uint32_t ms);     // small burger icon in the corner

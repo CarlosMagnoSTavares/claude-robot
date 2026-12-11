@@ -10,6 +10,8 @@ const OR_MODEL = 'openrouterModel';
 const VOICE = 'robotVoice';
 const OR_API = 'https://openrouter.ai/api/v1';
 const HISTORY_TURNS = 12;
+const HELD_POLL_MS = 2000;
+const PICKED_UP_NOTE = '[Event, not speech: someone just picked you up off the desk and is holding you in the air. React in character, short.]';
 const MAX_TRIES = 4;
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -38,7 +40,7 @@ function setState(text) { $('voiceState').textContent = text; }
 function log(who, text) {
   const line = document.createElement('div');
   line.className = 'voice-line ' + who;
-  line.textContent = (who === 'me' ? 'You: ' : who === 'bot' ? 'Robot: ' : '') + text;
+  line.textContent = (who === 'me' ? 'You: ' : who === 'bot' ? 'Aurora: ' : '') + text;
   $('voiceLog').prepend(line);
   while ($('voiceLog').childElementCount > 30) $('voiceLog').lastChild.remove();
 }
@@ -178,9 +180,9 @@ async function perform(steps) {
 }
 
 // ---- Conversation loop ----
-async function handle(text) {
+async function handle(text, isEvent = false) {
   busy = true;
-  log('me', text);
+  log(isEvent ? 'evt' : 'me', isEvent ? '(picked up!)' : text);
   setState('Thinking...');
   robot({ t: 'event', e: 'working' });
   try {
@@ -230,6 +232,25 @@ function listen() {
   rec.start();
 }
 
+// Being picked up (MPU-6050 on the robot) starts a turn on its own.
+let heldTimer = 0;
+let wasHeld = false;
+async function watchHeld() {
+  try {
+    const res = await fetch('/api/status', {
+      headers: { Authorization: 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || '') },
+    });
+    const held = (await res.json()).held === true;
+    if (held && !wasHeld && active && !busy) {
+      if (rec) rec.abort();
+      handle(PICKED_UP_NOTE, true);
+    }
+    wasHeld = held;
+  } catch {
+    // status is best effort
+  }
+}
+
 function start() {
   const key = $('orKey').value.trim() || localStorage.getItem(OR_KEY) || '';
   if (!key) { log('err', 'Paste your OpenRouter key first.'); return; }
@@ -243,12 +264,15 @@ function start() {
   active = true;
   $('voiceBtn').textContent = 'Stop voice';
   robot({ t: 'face', expr: 'happy', secs: 2 });
+  clearInterval(heldTimer);
+  heldTimer = setInterval(watchHeld, HELD_POLL_MS);
   listen();
 }
 
 function stop() {
   active = false;
   sequence++; // cancels any queued robot actions
+  clearInterval(heldTimer);
   if (rec) rec.abort();
   speechSynthesis.cancel();
   $('voiceBtn').textContent = 'Start voice';

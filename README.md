@@ -171,6 +171,34 @@ Installed by step 5. The installer copies the hook to `~/.claude/robot/`, saves 
 
 With several Claude sessions open, "needs you" wins over "working". Only `session_id` and the event name leave your PC: never prompts, file contents or tool output. The hook sends from a detached process and always exits 0, so a dead network never slows or breaks Claude Code.
 
+## Daily routine (works offline)
+
+Aurora follows a weekday routine on her own, no internet or Claude needed (rules in `firmware/claude_robot/routine_rules.h`, times in Brasília time; change `ROUTINE_TZ` in `config.h`):
+
+| When | What she does |
+|---|---|
+| Every day 22:00–06:00 | Sleeps: eyes closed, floating "Zzz", dimmed screen, wheels still |
+| Mon–Fri 06:00–08:00 | Waking up: sleepy face, yawns |
+| Mon–Fri 08:00–17:00 | Pomodoro on the clock: focus :00–:25 and :30–:55 (thin progress line, rare fidgets, no wheel tricks), break :25–:30 and :55–:00 (tiny stretch + "Pausa!"), tiny nod + "Foco" when focus starts |
+| Mon–Fri 11:30–13:00 | Lunch: "Almoco!", burger icon, hungry faces |
+| Mon–Fri 17:00–22:00 | Normal behavior |
+| Sat–Sun 06:00–22:00 | Calm: dimmed screen, short naps, a tiny move every 15–30 min |
+
+- Commands, Claude and attention always win; the routine comes back 2 minutes after the last one. Level `quiet` never moves the wheels.
+- The clock comes from the internet (NTP). Offline, open the hotspot page (`192.168.4.1`) once from your phone: it sends the phone's time. Until the time is known she behaves normally.
+- Texts are in `config.h` (Portuguese by default; the OLED font is ASCII only). If the tiny cues only make the motors hum, raise `ROUTINE_SPEED`.
+- The rules are checked at compile time (`rules_test.cpp`): a broken rule fails the build.
+
+## Pick-up reactions (optional MPU-6050)
+
+Add an MPU-6050 / MPU-6500 module (GY-521) on the OLED's I2C bus: VCC to 3.3V, GND, SDA to GPIO 8, SCL to GPIO 9 (AD0 unconnected). No new pins, and without it nothing changes. Then Aurora:
+
+- picked up: "ME SOLTA!", angry face, kicks her wheels in short bursts for 10 s, then sulks ("Hmpf!");
+- put back down: "Ufa..." and a relieved face; upside down: "SOCORRO!"; shaken: dizzy ("Tonta...");
+- reports `held` in `robot_status`, and in voice mode she complains out loud.
+
+Her own driving is ignored, and she learns which way is "down" while sitting still, so the module can be mounted in any orientation.
+
 ## Mood levels
 
 | Level | Idle tricks | Attention / events |

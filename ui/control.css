@@ -39,5 +39,6 @@ details summary{color:#aaa;font-size:.85rem;margin-top:10px;cursor:pointer}
 .voice-line.me{color:#9ab}
 .voice-line.bot{color:#e8c4b4}
 .voice-line.err{color:#e77}
+.voice-line.evt{color:#aaa;font-style:italic}
 #voiceCard a{color:#d97757}
 button.small{margin-top:8px;padding:6px 10px;font-size:.8rem;background:transparent;color:#888}

@@ -33,3 +33,23 @@ constexpr bool LOOK_FROM_VIEWER = true;
 
 // ---- Hotspot ----
 constexpr const char* AP_SSID = "Desktop-Robot";
+
+// ---- Daily routine (see routine_rules.h) ----
+constexpr bool ROUTINE_ENABLED = true;
+// POSIX TZ: Brasilia, UTC-3, no daylight saving time.
+constexpr const char* ROUTINE_TZ = "<-03>3";
+// Speed of the routine's tiny wheel cues; raise it if the motors only hum.
+constexpr uint8_t ROUTINE_SPEED = 45;
+constexpr uint8_t KICK_SPEED = 65;
+
+// ---- On-screen texts (ASCII only: the OLED font has no accents) ----
+constexpr const char* TXT_PUT_ME_DOWN = "ME SOLTA!";
+constexpr const char* TXT_PHEW = "Ufa...";
+constexpr const char* TXT_HELP = "SOCORRO!";
+constexpr const char* TXT_DIZZY = "Tonta...";
+constexpr const char* TXT_SULK = "Hmpf!";
+constexpr const char* TXT_BREAK = "Pausa!";
+constexpr const char* TXT_FOCUS = "Foco";
+constexpr const char* TXT_LUNCH = "Almoco!";
+constexpr const char* TXT_GOODNIGHT = "Boa noite";
+constexpr const char* TXT_FOOD[] = {"Fome...", "Nham nham", "Comida?", "Sobremesa?", "Hmm, pizza"};

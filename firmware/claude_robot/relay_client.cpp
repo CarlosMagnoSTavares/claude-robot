@@ -108,3 +108,4 @@ void relayLoop() {
 }
 
 bool relayConnected() { return connected; }
+void relayNotifyStatus() { statusAt = millis(); }

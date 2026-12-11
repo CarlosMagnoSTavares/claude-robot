@@ -2,7 +2,9 @@
 #include "behavior.h"
 #include "config.h"
 #include "face.h"
+#include "imu.h"
 #include "netcfg.h"
+#include "routine.h"
 #include <WiFi.h>
 
 static bool fail(JsonObject out, const char* error) {
@@ -62,6 +64,11 @@ static void fillStatus(JsonObject out) {
   out["uptime_s"] = millis() / 1000;
   out["busy"] = behaviorBusy();
   out["face"] = exprName(faceExpr());
+  char clock[6] = "";
+  out["time"] = routineClock(clock) ? clock : "";
+  out["routine"] = routineModeName(routineCurrent());
+  out["held"] = behaviorPickedUp();
+  out["imu"] = imuPresent();
   JsonArray nets = out["nets"].to<JsonArray>();
   for (uint8_t i = 0; i < netCount(); i++) nets.add(netSsid(i));
 }
@@ -92,6 +99,9 @@ bool commandHandle(JsonObjectConst in, JsonObject out) {
   if (strcmp(t, "status") == 0) {
     fillStatus(out);
     return ok(out);
+  }
+  if (strcmp(t, "time") == 0) {  // from the hotspot page: not an interaction
+    return routineSetEpoch(in["epoch"] | 0) ? ok(out) : fail(out, "bad epoch");
   }
   behaviorNoteActivity();
   if (strcmp(t, "attn") != 0) behaviorAttentionClear();

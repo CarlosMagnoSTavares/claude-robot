@@ -189,7 +189,9 @@
       return;
     }
     el.className = 'status on';
-    el.textContent = st.ssid ? `online · ${st.ssid} · ${st.rssi} dBm` : 'online · hotspot';
+    const where = st.ssid ? `online · ${st.ssid} · ${st.rssi} dBm` : 'online · hotspot';
+    const when = st.time ? ` · ${st.time} ${st.routine}` : '';
+    el.textContent = where + when + (st.held ? ' · picked up!' : '');
     for (const b of $('levels').children) b.classList.toggle('active', b.dataset.value === st.level);
   }
   let refreshTimer = 0;
@@ -228,6 +230,9 @@
       () => { $('copyConnect').textContent = 'Copied!'; setTimeout(() => { $('copyConnect').textContent = 'Copy command'; }, 1500); },
       () => { window.getSelection().selectAllChildren($('connect-cmd')); });
   });
+
+  // Offline the robot has no clock: the phone's time starts its daily routine.
+  if (!RELAY) send({ t: 'time', epoch: Math.floor(Date.now() / 1000) }, true);
 
   if (RELAY && !localStorage.getItem(TOKEN_KEY)) showLogin();
   showConnect();

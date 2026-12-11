@@ -48,6 +48,10 @@ static struct {
 static char caption[22] = "";
 static uint32_t captionUntil = 0;
 static bool offlineDot = false;
+static bool sleeping = false;
+static bool dimWanted = false;
+static int8_t progressPct = -1;
+static uint32_t foodUntil = 0;
 static bool overlayEyes = true;  // false while drawing message/hearts frames
 static uint32_t frameAt = 0;
 
@@ -108,6 +112,11 @@ static void applyExpr(Expr e) {
     default: break;
   }
   eyes.setIdleMode(idleAllowed(e) && !lookUntil, 2, 2);
+  if (sleeping) {  // a timed face ending must not reopen sleeping eyes
+    eyes.setAutoblinker(OFF);
+    eyes.setIdleMode(false);
+    eyes.close();
+  }
 }
 
 void faceSetExpr(Expr e, uint32_t ms) {
@@ -156,11 +165,48 @@ void faceSetCaption(const char* text, uint16_t secs) {
 
 void faceSetOfflineDot(bool on) { offlineDot = on; }
 
+void faceSetDim(bool dim) {
+  if (dim == dimWanted) return;  // called every loop: only talk to the display on change
+  dimWanted = dim;
+  oled.dim(dim || sleeping);
+}
+
+void faceSetSleep(bool on) {
+  if (on == sleeping) return;
+  sleeping = on;
+  oled.dim(on || dimWanted);
+  applyExpr(on ? Expr::Neutral : base);
+}
+
+bool faceSleeping() { return sleeping; }
+void faceSetProgress(int8_t pct) { progressPct = pct; }
+void faceShowFood(uint32_t ms) { foodUntil = millis() + ms; }
+
 static void printCentered(FaceDisplay& d, const char* s, int16_t y, uint8_t size) {
   const int16_t w = (int16_t)strlen(s) * 6 * size;
   d.setTextSize(size);
   d.setCursor((128 - w) / 2, y);
   d.print(s);
+}
+
+// Three z's of growing size drifting up on a 3 s loop.
+static void drawZzz(FaceDisplay& d) {
+  const uint32_t t = millis() % 3000;
+  d.setTextColor(SSD1306_WHITE);
+  for (uint8_t i = 0; i < 3; i++) {
+    const int16_t rise = (int16_t)((t + i * 1000) % 3000) / 150;  // 0..19 px
+    d.setTextSize(i + 1);
+    d.setCursor(88 + i * 11, 40 - i * 12 - rise);
+    d.print('z');
+  }
+}
+
+static void drawBurger(FaceDisplay& d) {
+  d.fillRect(1, 1, 24, 22, SSD1306_BLACK);
+  d.fillRoundRect(3, 3, 20, 7, 3, SSD1306_WHITE);   // top bun
+  d.drawFastHLine(2, 12, 22, SSD1306_WHITE);         // lettuce
+  d.fillRect(3, 14, 20, 3, SSD1306_WHITE);           // patty
+  d.fillRoundRect(3, 18, 20, 4, 2, SSD1306_WHITE);  // bottom bun
 }
 
 static void drawOverlay(FaceDisplay& d) {
@@ -177,6 +223,10 @@ static void drawOverlay(FaceDisplay& d) {
     printCentered(d, caption, 56, 1);
   }
   if (offlineDot) d.drawCircle(124, 3, 2, SSD1306_WHITE);
+  if (!overlayEyes) return;
+  if (sleeping) drawZzz(d);
+  if (foodUntil && !due(foodUntil)) drawBurger(d);
+  if (progressPct >= 0 && !caption[0]) d.drawFastHLine(0, 63, 1 + progressPct * 127 / 100, SSD1306_WHITE);
 }
 
 static void drawHeart(FaceDisplay& d, int16_t cx, int16_t cy, int16_t r) {

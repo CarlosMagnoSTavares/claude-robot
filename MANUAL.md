@@ -204,6 +204,31 @@ node hooks/install.mjs --url https://robot.example.com --token <USER_TOKEN>
 
 ---
 
+## 6b. Rotina do dia (funciona sem internet)
+
+| Quando | O que ela faz |
+|---|---|
+| Todo dia 22h–06h | Dorme: olhos fechados, "Zzz" subindo, tela escura, rodas paradas |
+| Seg–sex 06h–08h | Acordando: cara de sono, bocejos |
+| Seg–sex 08h–17h | Pomodoro no relógio: foco de :00 a :25 e de :30 a :55 (linha fininha enchendo embaixo, quase sem caretas, sem andar); pausa de :25 a :30 e de :55 a :00 (espreguiçada bem pequena + "Pausa!"); na volta, aceninho + "Foco" |
+| Seg–sex 11h30–13h | Almoço: "Almoco!", hamburguinho no canto, caras de fome |
+| Seg–sex 17h–22h | Normal |
+| Sáb–dom 06h–22h | Calma: tela mais escura, cochilos curtos, um movimentinho a cada 15–30 min |
+
+- Qualquer comando (Claude, voz, página) ganha da rotina; ela volta 2 min depois do último. No nível **quiet** as rodas nunca mexem.
+- A hora vem da internet. **Sem internet:** abra a página do hotspot (`192.168.4.1`) uma vez pelo celular, que ela pega a hora do celular. Enquanto não souber a hora, fica no modo normal.
+- No topo da página aparece a hora e o modo (ex.: `14:32 focus`).
+- Se as rodinhas só chiarem sem mexer, aumente `ROUTINE_SPEED` em `config.h`.
+
+## 6c. Quando alguém pega ela (precisa do sensor MPU-6050)
+
+Com um módulo **MPU-6050 (GY-521)** ligado nos mesmos 4 fios da tela (VCC no 3.3V, GND, SDA no pino 8, SCL no 9):
+
+- **Levantou:** "ME SOLTA!", cara brava e esperneia as rodinhas por 10 s; depois fica emburrada ("Hmpf!").
+- **Pôs na mesa:** "Ufa..." e cara aliviada. **De cabeça pra baixo:** "SOCORRO!". **Sacudiu:** fica tonta.
+- No modo voz ela reclama falando; o Claude vê `held` no status.
+- Sem o sensor, nada muda.
+
 ## 7. Níveis (o "volume" do robô)
 
 | Nível | Sozinho | Quando o Claude chama / termina |

@@ -1,5 +1,7 @@
 #pragma once
 #include <Arduino.h>
+#include "pickup_rules.h"
+#include "routine_rules.h"
 
 enum class Level : uint8_t { Quiet, Normal, Party };
 
@@ -21,6 +23,7 @@ void behaviorSetLevel(Level l);
 Level behaviorLevel();
 bool behaviorBusy();
 void behaviorNoteActivity();  // any command except status
-// Self-initiated motion (idle tricks, attention wiggle) only when true:
-// online and nothing can block loop() while the wheels turn.
-void behaviorAllowSelfMotion(bool ok);
+
+void behaviorSetRoutine(RoutineMode m, int8_t focusPct);  // routine.cpp, once a second
+void behaviorPickup(PickupEvent e);                         // imu.cpp
+bool behaviorPickedUp();

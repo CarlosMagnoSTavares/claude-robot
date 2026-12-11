@@ -4,10 +4,12 @@
 #include "commands.h"
 #include "config.h"
 #include "face.h"
+#include "imu.h"
 #include "motors.h"
 #include "netcfg.h"
 #include "portal.h"
 #include "relay_client.h"
+#include "routine.h"
 #include <WiFi.h>
 
 constexpr uint32_t JOIN_TIMEOUT_MS = 20000;
@@ -25,6 +27,7 @@ static void goOnline() {
   failedRounds = 0;
   lostSince = 0;
   faceSetCaption(WiFi.localIP().toString().c_str(), 5);
+  routineStartNtp();
   relayInit();
 }
 
@@ -69,6 +72,8 @@ void setup() {
   Serial.begin(115200);
   delay(1500);  // let USB serial reconnect so boot logs are visible
   faceInit();
+  imuInit();
+  routineInit();
   behaviorInit();
   netInit();
   for (uint8_t i = 0; i < netCount(); i++) Serial.printf("[wifi] saved: %s\n", netSsid(i));
@@ -79,8 +84,10 @@ void setup() {
 
 void loop() {
   networkLoop();
-  if (!portalRunning()) relayLoop();
-  behaviorAllowSelfMotion(!portalRunning() && relayConnected());
+  // Connecting to the relay blocks loop() for seconds: never while the wheels turn.
+  if (!portalRunning() && (relayConnected() || !behaviorBusy())) relayLoop();
+  imuUpdate();
+  routineUpdate();
   behaviorUpdate();
   faceUpdate();
   commandsLoop();

@@ -15,6 +15,17 @@ constexpr uint8_t IDLE_SPEED = 55;
 constexpr uint32_t FIDGET_QUIET_MIN_MS = 15000, FIDGET_QUIET_MAX_MS = 30000;
 constexpr uint32_t FIDGET_NORMAL_MIN_MS = 6000, FIDGET_NORMAL_MAX_MS = 15000;
 constexpr uint32_t FIDGET_PARTY_MIN_MS = 3000, FIDGET_PARTY_MAX_MS = 8000;
+// Daily routine (routine_rules.h). Commands and attention win for OVERRIDE_MS.
+constexpr uint32_t OVERRIDE_MS = 120000;
+constexpr uint32_t FIDGET_FOCUS_MIN_MS = 45000, FIDGET_FOCUS_MAX_MS = 90000;
+constexpr uint32_t FIDGET_CALM_MIN_MS = 20000, FIDGET_CALM_MAX_MS = 40000;
+constexpr uint32_t FIDGET_WAKING_MIN_MS = 10000, FIDGET_WAKING_MAX_MS = 20000;
+constexpr uint32_t WEEKEND_MOVE_MIN_MS = 900000, WEEKEND_MOVE_MAX_MS = 1800000;
+constexpr uint32_t NAP_EVERY_MIN_MS = 480000, NAP_EVERY_MAX_MS = 900000;
+constexpr uint32_t NAP_MIN_MS = 60000, NAP_MAX_MS = 120000;
+// Picked up: kicking bursts with pauses (the pick-up detector only listens in the pauses).
+constexpr uint32_t KICK_FOR_MS = 10000;
+constexpr uint32_t KICK_GAP_MS = 2500;
 
 // A step drives both wheels in one direction for ms, optionally moving the eyes.
 // dir: 'f' 'b' 'l' 'r' or 0 (stand still). look: -1 = leave eyes alone.
@@ -40,6 +51,12 @@ static const Step NOD[] = {SL('f', 120, South), SL('b', 120, North), SL('f', 120
 static const Step SHAKE[] = {SL('l', 100, West), SL('r', 100, East), SL('l', 100, West), SL('r', 100, Center)};
 static const Step LOOK_AROUND[] = {SL(0, 700, West), SL(0, 700, East), SL(0, 600, North), SL(0, 400, Center)};
 static const Step ATTN_WIGGLE[] = {S_('l', 150), S_('r', 150), S_('l', 150), S_('r', 150)};
+// Routine cues: tiny and slow (ROUTINE_SPEED).
+static const Step STRETCH[] = {S_('l', 120), S_(0, 150), S_('r', 120)};
+static const Step NOD_SMALL[] = {SL('f', 90, South), SL('b', 90, Center)};
+static const Step WIGGLE_SMALL[] = {S_('l', 80), S_('r', 80), S_('l', 80), S_('r', 80)};
+static const Step KICK[] = {S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90)};
+#define LEN(a) (uint8_t)(sizeof(a) / sizeof(a[0]))
 
 struct Trick {
   const char* name;
@@ -57,7 +74,6 @@ static const Trick TRICKS[] = {
   T_("look_around", LOOK_AROUND, Curious, false),
 };
 static const char* const IDLE_TRICKS[] = {"look_around", "yawn", "wiggle", "nod", "spin_small"};
-static const char* const STILL_TRICKS[] = {"look_around", "yawn"};  // no wheel motion
 
 static inline bool due(uint32_t t) { return (int32_t)(millis() - t) >= 0; }
 
@@ -117,7 +133,14 @@ static uint32_t lastActivity = 0;
 static uint32_t nextIdleAt = 0;
 static uint32_t nextFidgetAt = 0;
 static bool eyesClosed = false;
-static bool selfMotionOk = false;
+static RoutineMode routine = RoutineMode::Unknown;
+static int8_t focusPct = -1;
+static bool pickedUp = false;
+static bool sulking = false;
+static uint32_t kickUntil = 0;
+static uint32_t nextKickAt = 0;
+static uint32_t nextNapAt = 0;
+static uint32_t napUntil = 0;
 
 static struct {
   bool active;
@@ -137,18 +160,42 @@ const char* levelName(Level l) {
   return l == Level::Quiet ? "quiet" : l == Level::Party ? "party" : "normal";
 }
 
+// The routine's mode, unless someone is interacting (commands, attention, held).
+static RoutineMode style() {
+  if (attn.active || pickedUp || millis() - lastActivity < OVERRIDE_MS) return RoutineMode::Unknown;
+  return routine;
+}
+
 static void scheduleIdle() {
+  const RoutineMode s = style();
+  if (s == RoutineMode::Weekend) {
+    nextIdleAt = millis() + random(WEEKEND_MOVE_MIN_MS, WEEKEND_MOVE_MAX_MS);
+    return;
+  }
   const bool party = level == Level::Party;
   nextIdleAt = millis() + random(party ? IDLE_PARTY_MIN_MS : IDLE_NORMAL_MIN_MS,
                                  party ? IDLE_PARTY_MAX_MS : IDLE_NORMAL_MAX_MS);
 }
 
 static void scheduleFidget() {
-  const uint32_t lo = level == Level::Quiet ? FIDGET_QUIET_MIN_MS
-                      : level == Level::Party ? FIDGET_PARTY_MIN_MS : FIDGET_NORMAL_MIN_MS;
-  const uint32_t hi = level == Level::Quiet ? FIDGET_QUIET_MAX_MS
-                      : level == Level::Party ? FIDGET_PARTY_MAX_MS : FIDGET_NORMAL_MAX_MS;
+  uint32_t lo, hi;
+  switch (style()) {
+    case RoutineMode::Focus: lo = FIDGET_FOCUS_MIN_MS; hi = FIDGET_FOCUS_MAX_MS; break;
+    case RoutineMode::Weekend:
+    case RoutineMode::Lunch: lo = FIDGET_CALM_MIN_MS; hi = FIDGET_CALM_MAX_MS; break;
+    case RoutineMode::Waking: lo = FIDGET_WAKING_MIN_MS; hi = FIDGET_WAKING_MAX_MS; break;
+    default:
+      lo = level == Level::Quiet ? FIDGET_QUIET_MIN_MS
+           : level == Level::Party ? FIDGET_PARTY_MIN_MS : FIDGET_NORMAL_MIN_MS;
+      hi = level == Level::Quiet ? FIDGET_QUIET_MAX_MS
+           : level == Level::Party ? FIDGET_PARTY_MAX_MS : FIDGET_NORMAL_MAX_MS;
+  }
   nextFidgetAt = millis() + random(lo, hi);
+}
+
+// Self-initiated wheel motion: never in quiet, never over another motion.
+static bool canMove() {
+  return level != Level::Quiet && !seq.active && !eyesClosed && !napUntil;
 }
 
 void behaviorInit() {
@@ -173,13 +220,15 @@ void behaviorSetLevel(Level l) {
 void behaviorNoteActivity() {
   lastActivity = millis();
   scheduleFidget();
+  if (napUntil) {
+    napUntil = 0;
+    faceSetExpr(Expr::Neutral, 0);
+  }
   if (eyesClosed) {
     eyesClosed = false;
     faceSetExpr(Expr::Neutral, 0);  // reopens the eyes
   }
 }
-
-void behaviorAllowSelfMotion(bool ok) { selfMotionOk = ok; }
 
 void behaviorStop() {
   seqStop();
@@ -258,7 +307,7 @@ static void attentionUpdate() {
   attn.nextAt = millis() + ATTN_REPEAT_MS;
   faceSetExpr(Expr::Question, 0);
   faceSetCaption(attn.text, 0);
-  if (level != Level::Quiet && selfMotionOk && !seq.active) {
+  if (level != Level::Quiet && !seq.active && !pickedUp) {
     seqStart(ATTN_WIGGLE, sizeof(ATTN_WIGGLE) / sizeof(ATTN_WIGGLE[0]), IDLE_SPEED);
   }
 }
@@ -300,22 +349,165 @@ static void fidget() {
   }
 }
 
+static void foodFidget() {
+  faceShowFood(4000);
+  faceSetCaption(TXT_FOOD[random(sizeof(TXT_FOOD) / sizeof(TXT_FOOD[0]))], 3);
+  if (random(2)) faceSetExpr(Expr::Love, 2000);
+  else faceLook(LookDir::South, 2000);  // eyeing the plate
+}
+
 static void idleUpdate() {
-  if (seq.active || attn.active || eyesClosed) return;
+  if (seq.active || attn.active || eyesClosed || pickedUp) return;
+  const RoutineMode s = style();
+  if (s == RoutineMode::Sleep) return;
+
+  if (s == RoutineMode::Weekend) {  // short naps to rest the screen
+    if (napUntil && due(napUntil)) {
+      napUntil = 0;
+      faceSetExpr(Expr::Neutral, 0);
+      nextNapAt = millis() + random(NAP_EVERY_MIN_MS, NAP_EVERY_MAX_MS);
+    }
+    if (napUntil) return;
+    if (!nextNapAt) nextNapAt = millis() + random(NAP_EVERY_MIN_MS, NAP_EVERY_MAX_MS);
+    if (due(nextNapAt) && faceExpr() == Expr::Neutral) {
+      napUntil = millis() + random(NAP_MIN_MS, NAP_MAX_MS);
+      faceSetExpr(Expr::Sleepy, 0);
+      faceClose();
+      return;
+    }
+  }
+
   if (due(nextFidgetAt)) {
     scheduleFidget();
-    if (faceExpr() == Expr::Neutral) fidget();
+    if (faceExpr() == Expr::Neutral) {
+      if (s == RoutineMode::Lunch) foodFidget();
+      else if (s == RoutineMode::Waking && random(2)) faceSetExpr(Expr::Sleepy, 2500);
+      else fidget();
+    }
   }
   if (!due(nextIdleAt)) return;
   scheduleIdle();
-  if (level == Level::Quiet || faceExpr() != Expr::Neutral) return;
-  const char* pick = selfMotionOk ? IDLE_TRICKS[random(sizeof(IDLE_TRICKS) / sizeof(IDLE_TRICKS[0]))]
-                                  : STILL_TRICKS[random(sizeof(STILL_TRICKS) / sizeof(STILL_TRICKS[0]))];
-  runTrick(pick, IDLE_SPEED);
+  if (s == RoutineMode::Focus || s == RoutineMode::Waking) return;  // no wheels while you work
+  if (!canMove() || faceExpr() != Expr::Neutral) return;
+  if (s == RoutineMode::Weekend) {
+    seqStart(WIGGLE_SMALL, LEN(WIGGLE_SMALL), ROUTINE_SPEED);
+    return;
+  }
+  runTrick(IDLE_TRICKS[random(sizeof(IDLE_TRICKS) / sizeof(IDLE_TRICKS[0]))], IDLE_SPEED);
+}
+
+// ---- Daily routine ----
+static void routineCue(RoutineMode from, RoutineMode to) {
+  switch (to) {
+    case RoutineMode::Break:
+      faceSetCaption(TXT_BREAK, 5);
+      faceSetExpr(Expr::Happy, 3000);
+      if (canMove()) seqStart(STRETCH, LEN(STRETCH), ROUTINE_SPEED);
+      break;
+    case RoutineMode::Focus:
+      faceSetCaption(TXT_FOCUS, 3);
+      if (canMove()) seqStart(NOD_SMALL, LEN(NOD_SMALL), ROUTINE_SPEED);
+      break;
+    case RoutineMode::Lunch: {
+      const char* line[] = {TXT_LUNCH};
+      faceShowMessage(line, 1, true, 5);
+      faceShowFood(8000);
+      if (canMove()) seqStart(WIGGLE_SMALL, LEN(WIGGLE_SMALL), ROUTINE_SPEED);
+      break;
+    }
+    case RoutineMode::Sleep:
+      faceSetCaption(TXT_GOODNIGHT, 4);
+      break;
+    case RoutineMode::Waking:
+      faceSetExpr(Expr::Sleepy, 3000);
+      break;
+    default: break;
+  }
+  (void)from;
+}
+
+void behaviorSetRoutine(RoutineMode m, int8_t pct) {
+  focusPct = pct;
+  if (m == routine) return;
+  const RoutineMode from = routine;
+  routine = m;
+  if (from != RoutineMode::Unknown && m != RoutineMode::Unknown) routineCue(from, m);
+  napUntil = 0;
+  nextNapAt = 0;
+  scheduleFidget();
+  scheduleIdle();
+}
+
+static void routineVisuals() {
+  const RoutineMode s = style();
+  const bool sleep = s == RoutineMode::Sleep;
+  if (sleep != faceSleeping()) faceSetSleep(sleep);
+  faceSetDim(s == RoutineMode::Weekend);
+  faceSetProgress(s == RoutineMode::Focus ? focusPct : -1);
+}
+
+// ---- Picked up (MPU-6050, see imu.cpp) ----
+void behaviorPickup(PickupEvent e) {
+  switch (e) {
+    case PickupEvent::PickedUp: {
+      pickedUp = true;
+      sulking = false;
+      napUntil = 0;
+      eyesClosed = false;
+      seqStop();
+      const char* line[] = {TXT_PUT_ME_DOWN};
+      faceShowMessage(line, 1, true, 2);
+      faceSetExpr(Expr::Angry, 0);
+      faceSetCaption(TXT_PUT_ME_DOWN, 0);
+      kickUntil = millis() + KICK_FOR_MS;
+      nextKickAt = millis();
+      break;
+    }
+    case PickupEvent::PutDown:
+      pickedUp = false;
+      seqStop();
+      faceSetBase(Expr::Neutral);
+      faceSetExpr(Expr::Happy, 2500);
+      faceSetCaption(TXT_PHEW, 3);
+      break;
+    case PickupEvent::UpsideDown: {
+      const char* line[] = {TXT_HELP};
+      faceShowMessage(line, 1, true, 3);
+      faceSetExpr(Expr::Surprised, 3000);
+      break;
+    }
+    case PickupEvent::Shaken: {
+      const char* line[] = {TXT_DIZZY};
+      faceShowMessage(line, 1, true, 2);
+      faceSetExpr(Expr::Confused, 3000);
+      break;
+    }
+    default: break;
+  }
+}
+
+bool behaviorPickedUp() { return pickedUp; }
+
+static void pickupUpdate() {
+  if (!pickedUp) return;
+  if (!sulking && due(kickUntil)) {
+    sulking = true;  // gave up kicking: sulk without moving
+    seqStop();
+    faceSetExpr(Expr::Sad, 0);
+    faceSetCaption(TXT_SULK, 0);
+    return;
+  }
+  if (sulking || seq.active || !due(nextKickAt) || level == Level::Quiet) return;
+  seqStart(KICK, LEN(KICK), KICK_SPEED);
+  uint32_t kickMs = 0;
+  for (const Step& st : KICK) kickMs += st.ms;
+  nextKickAt = millis() + kickMs + KICK_GAP_MS;
 }
 
 void behaviorUpdate() {
   seqUpdate();
+  pickupUpdate();
   attentionUpdate();
+  routineVisuals();
   idleUpdate();
 }
