@@ -12,6 +12,8 @@ Daily usage guide in Portuguese: [MANUAL.md](MANUAL.md).
 
 > Hardware, wiring and stock firmware come from Spotpear: [Spotpear/ESP32-C3-Mini-Robot-Car-B](https://github.com/Spotpear/ESP32-C3-Mini-Robot-Car-B) · [product wiki](https://spotpear.com/wiki/ESP32-C3-0.96-inch-Robot-LCD-Display.html). Build the **Basic** version with their [wiring diagram](https://github.com/Spotpear/ESP32-C3-Mini-Robot-Car-B/blob/main/Hardware/Basic_Version-Wiring_Diagram.png) and [assembly video](https://github.com/Spotpear/ESP32-C3-Mini-Robot-Car-B/blob/main/wiki-video.mp4) first, then come back here.
 
+The robot is called **Aurora** (she/her): the page, the voice persona and the MCP instructions use that name. To rename yours, change it in `ui/control.html`, `ui/voice-core.mjs` and `relay/src/mcp.ts`.
+
 ## How it works
 
 ```
@@ -119,7 +121,7 @@ Open `https://<your relay host>/` on any device and paste your `USER_TOKEN` once
 
 The online page has a **Voice** panel: talk to the robot with your phone's microphone and hear it answer in a squeaky robot voice, while it reacts with faces, tricks and tiny moves. Its personality is a sweet, naive little robot whose innocent answers sometimes carry a double meaning only adults catch (never explicit).
 
-- Speech recognition and speech synthesis run in the phone's browser (Chrome on Android/desktop, Safari on iPhone).
+- Speech recognition and speech synthesis run in the phone's browser (Chrome on Android/desktop, Safari on iPhone). It picks a female voice in your language when it can guess one from the voice names; the **Voice** list lets you choose another (saved in that browser).
 - Replies come from a **free [OpenRouter](https://openrouter.ai/keys) model**. Paste your OpenRouter key in the panel: it is stored only in that browser and sent only to openrouter.ai (the page's CSP allows exactly that), never to your relay.
 - "Auto" tries the best free model first and moves to the next one when a free model is busy (rate limited).
 - Ask it to do anything its body can do, mid-conversation: tricks (dance, spin, nap...), moves with a duration ("go forward for 2 seconds", "turn left"), looking around, stop, writing on the screen, changing the mood level. Several in a row work too ("dance, then spin and look up"); they run in order while it talks.

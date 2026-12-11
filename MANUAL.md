@@ -159,7 +159,8 @@ O microfone e o alto-falante são os do **celular**; o robô responde com rosto,
 5. **Stop voice** para. **Forget key** apaga a chave do celular.
 
 - A chave fica só nesse navegador e vai só pra OpenRouter, nunca pro relay.
-- Personalidade: robozinho ingênuo e fofo; às vezes a resposta inocente tem um duplo sentido que só adulto pega (nunca explícito).
+- O nome dela é **Aurora**. Voz feminina automática; se não gostar, escolha outra na lista **Voice** (ela fala "Oi, eu sou a Aurora!" pra você ouvir).
+- Personalidade: robozinha ingênua e fofa; às vezes a resposta inocente tem um duplo sentido que só adulto pega (nunca explícito).
 - "Auto" escolhe o melhor modelo grátis e troca sozinho se um estiver ocupado. Se aparecer "Free models are busy", espere uns segundos e fale de novo.
 - Fale com o celular perto; ele ouve de novo depois que termina de falar (e de se mexer).
 

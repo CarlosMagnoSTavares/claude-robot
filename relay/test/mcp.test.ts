@@ -32,6 +32,7 @@ describe('MCP endpoint', () => {
     expect(res.result.capabilities.tools).toBeDefined();
     expect(res.result.serverInfo.name).toBe('claude-robot');
     expect(res.result.instructions).toContain('desk robot');
+    expect(res.result.instructions).toContain('Aurora');
   });
 
   it('accepts notifications with 202', async () => {

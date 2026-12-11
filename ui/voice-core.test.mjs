@@ -1,7 +1,7 @@
 // Run: node --test ui/voice-core.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACTIONS, FACES, freeModels, parseReply, replyCommands, systemPrompt } from './voice-core.mjs';
+import { ACTIONS, FACES, freeModels, parseReply, pickVoice, replyCommands, systemPrompt } from './voice-core.mjs';
 
 const RELAY_TRICKS = ['dance', 'wiggle', 'party', 'spin', 'nod', 'shake', 'look_around', 'yawn', 'rest'];
 const RELAY_LOOKS = ['c', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
@@ -120,4 +120,25 @@ test('system prompt tells the model to obey requests and lists every action', ()
   assert.match(p, /must do it/i);
   for (const a of ACTIONS) assert.ok(p.includes(a), a);
   assert.match(p, /never explicit/i);
+});
+
+test('the robot is called Aurora and speaks as a girl', () => {
+  const p = systemPrompt('pt-BR');
+  assert.match(p, /Aurora/);
+  assert.match(p, /female|girl/i);
+});
+
+test('picks a female voice in the right language when the browser has one', () => {
+  const v = (name, lang) => ({ name, lang });
+  const voices = [
+    v('Google US English', 'en-US'),
+    v('Microsoft Daniel - Portuguese (Brazil)', 'pt-BR'),
+    v('Microsoft Maria - Portuguese (Brazil)', 'pt-BR'),
+    v('Luciana', 'pt-BR'),
+  ];
+  assert.equal(pickVoice(voices, 'pt-BR').name, 'Microsoft Maria - Portuguese (Brazil)');
+  assert.equal(pickVoice([v('Felipe', 'pt-BR'), v('Joana', 'pt-PT')], 'pt-BR').name, 'Joana');
+  assert.equal(pickVoice([v('Felipe', 'pt-BR')], 'pt-BR').name, 'Felipe'); // better than nothing
+  assert.equal(pickVoice([v('Samantha', 'en-US')], 'pt-BR'), null);
+  assert.equal(pickVoice(voices, 'pt-BR', 'Luciana').name, 'Luciana'); // the user's choice wins
 });

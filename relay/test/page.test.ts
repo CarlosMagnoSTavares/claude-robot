@@ -77,3 +77,11 @@ describe('voice mode', () => {
     expect(html).toContain('<script type="module" src="/voice.mjs"></script>');
   });
 });
+
+describe('robot name', () => {
+  it('shows the robot as Aurora on the page', async () => {
+    const html = await (await SELF.fetch('https://robot.test/')).text();
+    expect(html).toContain('<h1>Aurora</h1>');
+    expect(html).toContain('id="orVoice"');
+  });
+});

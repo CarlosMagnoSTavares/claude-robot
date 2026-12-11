@@ -9,7 +9,8 @@ export interface RobotApi {
 const LATEST_PROTOCOL = '2025-06-18';
 
 export const INSTRUCTIONS =
-  "This server controls a small desk robot (two wheels, 128x64 OLED eyes) that is the user's physical companion. " +
+  "This server controls Aurora, a small desk robot (two wheels, 128x64 OLED eyes) that is the user's physical companion; " +
+  'call her Aurora (she/her). ' +
   'Use it to express yourself: faces, short messages, small tricks. Get the user\'s attention with get_attention ' +
   'when you need their input and they may not be looking at the terminal. Keep moves short; the robot sits on a desk. ' +
   'Do not spam: one gesture per moment is enough. Respect the current level: in quiet, prefer faces and messages over motion.';

@@ -1,12 +1,13 @@
 // Voice mode for the online page: phone mic -> speech recognition -> OpenRouter
 // free model -> robot face/trick via /api/cmd + robot-voice speech on the phone.
 // The OpenRouter key stays in this browser and is sent only to openrouter.ai.
-import { freeModels, parseReply, replyCommands, systemPrompt } from './voice-core.mjs';
+import { freeModels, parseReply, pickVoice, replyCommands, systemPrompt } from './voice-core.mjs';
 
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'robotToken';
 const OR_KEY = 'openrouterKey';
 const OR_MODEL = 'openrouterModel';
+const VOICE = 'robotVoice';
 const OR_API = 'https://openrouter.ai/api/v1';
 const HISTORY_TURNS = 12;
 const MAX_TRIES = 4;
@@ -59,11 +60,28 @@ function beeps() {
   return new Promise((r) => setTimeout(r, 300));
 }
 
-function pickVoice() {
-  const voices = speechSynthesis.getVoices();
+function currentVoice() {
+  return pickVoice(speechSynthesis.getVoices(), lang, localStorage.getItem(VOICE));
+}
+
+// Voices load asynchronously; list this language's voices, female guess first.
+function fillVoices() {
   const base = lang.slice(0, 2).toLowerCase();
-  return voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith(base)) || null;
+  const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base));
+  const sel = $('orVoice');
+  sel.replaceChildren();
+  const auto = document.createElement('option');
+  auto.value = '';
+  const guess = currentVoice();
+  auto.textContent = 'Voice: auto' + (guess ? ' (' + guess.name + ')' : '');
+  sel.append(auto);
+  for (const v of voices) {
+    const o = document.createElement('option');
+    o.value = v.name;
+    o.textContent = 'Voice: ' + v.name;
+    sel.append(o);
+  }
+  sel.value = voices.some((v) => v.name === localStorage.getItem(VOICE)) ? localStorage.getItem(VOICE) : '';
 }
 
 async function speak(text) {
@@ -72,7 +90,7 @@ async function speak(text) {
   await new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
-    const v = pickVoice();
+    const v = currentVoice();
     if (v) u.voice = v;
     u.pitch = 1.9;
     u.rate = 1.8;
@@ -252,7 +270,12 @@ function init() {
     $('orKey').placeholder = 'OpenRouter API key (sk-or-...)';
     stop();
   });
-  speechSynthesis.getVoices(); // starts loading voices
+  speechSynthesis.addEventListener('voiceschanged', fillVoices);
+  fillVoices();
+  $('orVoice').addEventListener('change', () => {
+    localStorage.setItem(VOICE, $('orVoice').value);
+    if (!active) speak(lang.startsWith('pt') ? 'Oi, eu sou a Aurora!' : "Hi, I'm Aurora!");
+  });
   loadModels();
   setState('Voice off');
 }

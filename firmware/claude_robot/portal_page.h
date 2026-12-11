@@ -6,12 +6,12 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Claude Robot</title>
+<title>Aurora · Claude Robot</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body data-mode="local">
 <header>
-  <h1>Claude Robot</h1>
+  <h1>Aurora</h1>
   <div id="status" class="status">connecting...</div>
 </header>
 
@@ -24,9 +24,10 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
 <main id="app">
   <section id="voiceCard" class="card hidden">
     <h2>Voice</h2>
-    <p class="hint">Talk with the robot using this phone's mic and speaker. It answers with a free <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter</a> model; your key stays in this browser and is sent only to openrouter.ai.</p>
+    <p class="hint">Talk with Aurora using this phone's mic and speaker. It answers with a free <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter</a> model; your key stays in this browser and is sent only to openrouter.ai.</p>
     <input id="orKey" type="password" autocomplete="off" placeholder="OpenRouter API key (sk-or-...)">
     <select id="orModel"></select>
+    <select id="orVoice"></select>
     <button id="voiceBtn" class="primary">Start voice</button>
     <div id="voiceState" class="hint"></div>
     <div id="voiceLog" class="voice-log"></div>

@@ -43,8 +43,9 @@ const MIN_CONTEXT = 4096;
 
 export function systemPrompt(lang) {
   return [
-    'You are a tiny desk robot: two little wheels, a 0.96-inch screen with big expressive eyes,',
-    'and a battery you are very proud of. You are the physical body of Claude, an AI.',
+    'You are Aurora, a tiny desk robot girl: two little wheels, a 0.96-inch screen with big',
+    'expressive eyes, and a battery you are very proud of. You are the physical body of Claude,',
+    'an AI. You are female: use feminine grammar for yourself in languages that have it.',
     '',
     'Personality: sweet, naive, enthusiastic, a bit clumsy, and you take everything literally.',
     'Your innocent answers often hide an accidental double meaning that adults catch and kids',
@@ -105,6 +106,28 @@ function normalizeAction(a) {
   const move = /^(forward|back|left|right)(?:[\s:_]+(\d+(?:\.\d+)?))?$/.exec(s);
   if (move) return move[2] ? `${move[1]} ${move[2]}` : move[1];
   return ACTIONS.includes(s) ? s : null;
+}
+
+// Browsers expose no voice gender, so guess from common voice names.
+const FEMALE = /\b(female|woman|feminina|mulher|maria|luciana|joana|francisca|fernanda|vit[oó]ria|victoria|helena|thalita|leila|manuela|brenda|elza|giovanna|yara|let[ií]cia|raquel|catarina|in[eê]s|samantha|karen|zira|susan|sabina|paulina|monica|amelie|ana)\b/i;
+const MALE = /\b(male|man|daniel|ant[oó]nio|felipe|ricardo|f[aá]bio|donato|j[uú]lio|humberto|nicolau|val[eé]rio|paulo|thiago|david|mark|george|alex|jorge|diego)\b/i;
+
+/** Best voice for lang, preferring female ones; the user's choice (by name) wins. */
+export function pickVoice(voices, lang, preferredName) {
+  const chosen = preferredName && voices.find((v) => v.name === preferredName);
+  if (chosen) return chosen;
+  const norm = (l) => String(l).replace('_', '-').toLowerCase();
+  const full = norm(lang);
+  const base = full.slice(0, 2);
+  let best = null;
+  let bestScore = -Infinity;
+  for (const v of voices) {
+    const vl = norm(v.lang);
+    if (!vl.startsWith(base)) continue;
+    const score = (vl === full ? 1 : 0) + (FEMALE.test(v.name) ? 2 : MALE.test(v.name) ? -2 : 0);
+    if (score > bestScore) { best = v; bestScore = score; }
+  }
+  return best;
 }
 
 /** Model text -> { say, face, actions, screen }, keeping only allowed values. */
