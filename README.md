@@ -50,7 +50,7 @@ The robot only makes an **outbound** connection, so it works behind any router o
 | 1 / 0 | Motor driver IN3 / IN4 (left wheel: back / forward) |
 | 5V, G | Battery + / - (also motor driver + / -, OLED VDD / GND) |
 
-Wired differently? Change the pins in `firmware/claude_robot/config.h`. Motors are never identical: if tricks leave the robot facing a different way, calibrate `RIGHT_TURN_SCALE` there (on a drawn clock: turn left and right for the same time at 70% and compare the angles). Below ~45% PWM these motors barely start, so self-initiated moves run at 70%. The OLED sits upside down in the Spotpear frame, so the firmware rotates the image (`SCREEN_ROTATION`).
+Wired differently? Change the pins in `firmware/claude_robot/config.h`. Robots still on firmware older than the turn calibration (their status has no `imu` field) are handled by the relay (`relay/src/compat.ts`): it replays turning tricks as calibrated moves, stretches right turns, keeps the firmware's own drifting wheel fidgets off and runs small calibrated ones itself until the robot is reflashed. Motors are never identical: if tricks leave the robot facing a different way, calibrate `RIGHT_TURN_SCALE` there (on a drawn clock: turn left and right for the same time at 70% and compare the angles). Below ~45% PWM these motors barely start, so self-initiated moves run at 70%. The OLED sits upside down in the Spotpear frame, so the firmware rotates the image (`SCREEN_ROTATION`).
 
 ## What you need
 
@@ -137,6 +137,7 @@ The online page has a **Voice** panel: talk to the robot with your phone's micro
 - "Auto" tries the best free model first and moves to the next one when a free model is busy (rate limited).
 - Ask it to do anything its body can do, mid-conversation: tricks (dance, spin, nap...), moves with a duration ("go forward for 2 seconds", "turn left"), looking around, stop, writing on the screen, changing the mood level. Several in a row work too ("dance, then spin and look up"); they run in order while it talks.
 - The model may only choose from a fixed list of faces and actions (at most 6 per reply); moves are 0.3–3 s at 70% speed.
+- Long memory: the last 40 messages go to the model word for word; past 60, the oldest are folded ("compacted") by the same free model into short notes about you (names, likes, plans, running jokes) that ride in the system prompt. History and notes stay in that browser's localStorage, are sent only to OpenRouter, and **Forget conversation** clears them.
 
 Logic tests: `node --test ui/voice-core.test.mjs`.
 

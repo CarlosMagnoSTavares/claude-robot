@@ -70,3 +70,43 @@ describe('commands', () => {
     robot.ws.close(1000);
   });
 });
+
+describe('robot on firmware without turn calibration', () => {
+  async function legacyRobot() {
+    const robot = await connectRobot();
+    robot.ws.send(JSON.stringify({ t: 'status', uptime_s: 5, level: 'quiet' }));
+    await new Promise((r) => setTimeout(r, 50));
+    return robot;
+  }
+
+  it('replays a dance as calibrated moves and reports how long it runs', async () => {
+    const robot = await legacyRobot();
+    const reply = (await (await cmd({ t: 'trick', name: 'wiggle' })).json()) as { ok: boolean; busyMs: number };
+    expect(reply.ok).toBe(true);
+    expect(reply.busyMs).toBeGreaterThan(1000);
+    await new Promise((r) => setTimeout(r, reply.busyMs + 200));
+    const moves = robot.received.filter((m) => m.t === 'move');
+    expect(moves.map((m) => `${m.dir}${m.ms}`)).toEqual(['l100', 'r130', 'l100', 'r130', 'l100', 'r130']);
+    expect(robot.received.some((m) => m.t === 'trick')).toBe(false);
+    robot.ws.close(1000);
+  });
+
+  it('a stop cancels the rest of a replayed trick', async () => {
+    const robot = await legacyRobot();
+    await cmd({ t: 'trick', name: 'party' });
+    await cmd({ t: 'stop' });
+    const sent = robot.received.length;
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(robot.received.length).toBe(sent);
+    robot.ws.close(1000);
+  });
+
+  it('keeps the firmware quiet but remembers and reports the chosen level', async () => {
+    const robot = await legacyRobot();
+    expect(await (await cmd({ t: 'level', level: 'party' })).json()).toMatchObject({ ok: true });
+    expect(robot.received.at(-1)).toMatchObject({ t: 'level', level: 'quiet' });
+    const status = (await (await SELF.fetch('https://robot.test/api/status', { headers: { Authorization: USER } })).json()) as any;
+    expect(status.level).toBe('party');
+    robot.ws.close(1000);
+  });
+});

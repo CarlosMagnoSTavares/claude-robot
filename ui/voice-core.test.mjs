@@ -144,3 +144,38 @@ test('picks a female voice in the right language when the browser has one', () =
   assert.equal(pickVoice([v('Samantha', 'en-US')], 'pt-BR'), null);
   assert.equal(pickVoice(voices, 'pt-BR', 'Luciana').name, 'Luciana'); // the user's choice wins
 });
+
+test('waits at least as long as the relay says the robot stays busy', async () => {
+  const { stepWaitMs } = await import('./voice-core.mjs');
+  assert.equal(stepWaitMs(1500, { ok: true }), 1500);
+  assert.ok(stepWaitMs(500, { ok: true, busyMs: 2700 }) >= 2700, 'replayed tricks run longer');
+  assert.equal(stepWaitMs(800, null), 800);
+});
+
+test('memory: keeps a long recent history and compacts the oldest part', async () => {
+  const { planCompact, KEEP_MESSAGES, COMPACT_AT } = await import('./voice-core.mjs');
+  const turns = (n) => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `m${i}` }));
+  assert.ok(KEEP_MESSAGES >= 40, 'at least 20 exchanges kept word for word');
+  assert.equal(planCompact(turns(COMPACT_AT)), null, 'nothing to compact yet');
+  const plan = planCompact(turns(COMPACT_AT + 2));
+  assert.equal(plan.keep.length, KEEP_MESSAGES);
+  assert.equal(plan.old.length + plan.keep.length, COMPACT_AT + 2);
+  assert.equal(plan.keep[0].role, 'user', 'kept history starts at a user turn');
+});
+
+test('memory: compaction asks to update the notes with the old turns', async () => {
+  const { compactMessages } = await import('./voice-core.mjs');
+  const msgs = compactMessages('Human is Carlos.', [{ role: 'user', content: 'I have a cat named Bolt' }]);
+  assert.equal(msgs[0].role, 'system');
+  const all = msgs.map((m) => m.content).join('\n');
+  assert.match(all, /Human is Carlos\./);
+  assert.match(all, /cat named Bolt/);
+});
+
+test('memory: notes go into the system prompt and are capped', async () => {
+  const { systemPrompt, MEMORY_MAX } = await import('./voice-core.mjs');
+  assert.doesNotMatch(systemPrompt('pt-BR', ''), /remember/i);
+  const p = systemPrompt('pt-BR', 'Human is Carlos. Likes pizza.');
+  assert.match(p, /Human is Carlos\. Likes pizza\./);
+  assert.ok(systemPrompt('pt-BR', 'x'.repeat(MEMORY_MAX * 2)).length < systemPrompt('pt-BR', '').length + MEMORY_MAX + 200);
+});

@@ -1,7 +1,9 @@
 // Voice mode for the online page: phone mic -> speech recognition -> OpenRouter
 // free model -> robot face/trick via /api/cmd + robot-voice speech on the phone.
 // The OpenRouter key stays in this browser and is sent only to openrouter.ai.
-import { freeModels, parseReply, pickVoice, replyCommands, systemPrompt } from './voice-core.mjs';
+import {
+  compactMessages, freeModels, parseReply, pickVoice, planCompact, replyCommands, stepWaitMs, systemPrompt,
+} from './voice-core.mjs';
 
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'robotToken';
@@ -9,7 +11,8 @@ const OR_KEY = 'openrouterKey';
 const OR_MODEL = 'openrouterModel';
 const VOICE = 'robotVoice';
 const OR_API = 'https://openrouter.ai/api/v1';
-const HISTORY_TURNS = 12;
+const HISTORY_KEY = 'robotVoiceHistory'; // this phone only, like the key
+const MEMORY_KEY = 'robotVoiceMemory';
 const HELD_POLL_MS = 2000;
 const PICKED_UP_NOTE = '[Event, not speech: someone just picked you up off the desk and is holding you in the air. React in character, short.]';
 const MAX_TRIES = 4;
@@ -22,7 +25,41 @@ let busy = false;
 let rec = null;
 let models = [];
 let audio = null;
-const history = [];
+const history = loadHistory();
+let memory = localStorage.getItem(MEMORY_KEY) || '';
+let compacting = false;
+
+function loadHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    return Array.isArray(saved)
+      ? saved.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMemory() {
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  localStorage.setItem(MEMORY_KEY, memory);
+}
+
+// Folds the oldest turns into short notes in the background, so she remembers what matters.
+async function compactMemory() {
+  const plan = planCompact(history);
+  if (!plan || compacting) return;
+  compacting = true;
+  try {
+    const notes = await callModel(compactMessages(memory, plan.old), 500);
+    memory = notes.trim();
+    history.splice(0, plan.old.length); // only appended to meanwhile
+    saveMemory();
+  } catch {
+    // keep everything; the next turn tries again
+  }
+  compacting = false;
+}
 
 function robot(cmd) {
   return fetch('/api/cmd', {
@@ -133,13 +170,12 @@ function candidates() {
   return list.slice(0, MAX_TRIES);
 }
 
-async function askModel(text) {
+function askModel(text) {
+  return callModel([{ role: 'system', content: systemPrompt(lang, memory) }, ...history, { role: 'user', content: text }], 220);
+}
+
+async function callModel(messages, maxTokens) {
   const key = localStorage.getItem(OR_KEY) || '';
-  const messages = [
-    { role: 'system', content: systemPrompt(lang) },
-    ...history.slice(-HISTORY_TURNS),
-    { role: 'user', content: text },
-  ];
   const tries = candidates();
   if (!tries.length) throw new Error('No free OpenRouter model available right now.');
   for (const model of tries) {
@@ -153,7 +189,7 @@ async function askModel(text) {
           'HTTP-Referer': location.origin,
           'X-Title': 'Claude Robot',
         },
-        body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: 220 }),
+        body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: maxTokens }),
       });
     } catch {
       continue;
@@ -174,8 +210,10 @@ async function perform(steps) {
   const mine = ++sequence;
   for (const { cmd, waitMs } of steps) {
     if (mine !== sequence) return;
-    await robot(cmd);
-    if (waitMs) await new Promise((r) => setTimeout(r, waitMs));
+    const res = await robot(cmd);
+    const reply = res && res.ok ? await res.json().catch(() => null) : null;
+    const wait = stepWaitMs(waitMs, reply);
+    if (wait) await new Promise((r) => setTimeout(r, wait));
   }
 }
 
@@ -188,6 +226,8 @@ async function handle(text, isEvent = false) {
   try {
     const reply = parseReply(await askModel(text));
     history.push({ role: 'user', content: text }, { role: 'assistant', content: JSON.stringify(reply) });
+    saveMemory();
+    compactMemory();
     await robot({ t: 'event', e: 'idle' });
     const acting = perform(replyCommands(reply)); // moves while it talks
     log('bot', reply.say + (reply.actions.length ? '  [' + reply.actions.join(', ') + ']' : ''));
@@ -293,6 +333,12 @@ function init() {
     localStorage.removeItem(OR_KEY);
     $('orKey').placeholder = 'OpenRouter API key (sk-or-...)';
     stop();
+  });
+  $('forgetMemory').addEventListener('click', () => {
+    history.length = 0;
+    memory = '';
+    saveMemory();
+    log('evt', '(memory cleared)');
   });
   speechSynthesis.addEventListener('voiceschanged', fillVoices);
   fillVoices();

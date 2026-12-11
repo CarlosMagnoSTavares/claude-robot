@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { Cmd } from './commands';
+import type { Cmd, Level } from './commands';
+import { idleDelayMs, isLegacy, legacyPlan, pickIdle, type Plan } from './compat';
 import type { Env } from './env';
 import { applyHook, mapHook, type HookPayload, type Sessions } from './events';
 
@@ -7,6 +8,9 @@ export type Reply = { ok: boolean; error?: string; [k: string]: unknown };
 
 const ACK_TIMEOUT_MS = 3000;
 const ROBOT_TAG = 'robot';
+const IDLE_AFTER_CMD_MS = 60_000; // relay fidgets never interrupt someone driving the robot
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * One instance (idFromName("robot")) holds the robot's WebSocket.
@@ -16,11 +20,14 @@ const ROBOT_TAG = 'robot';
 export class RobotHub extends DurableObject<Env> {
   private pending = new Map<number, (r: Reply) => void>();
   private nextId = (Date.now() % 1_000_000) * 10;
+  private run = 0; // bumps to cancel a replayed trick
+  private busyUntil = 0;
+  private lastCmdAt = 0;
 
   async fetch(req: Request): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === '/robot') return this.acceptRobot();
-    if (pathname === '/send') return Response.json(await this.send((await req.json()) as Cmd));
+    if (pathname === '/send') return Response.json(await this.command((await req.json()) as Cmd));
     if (pathname === '/status') return Response.json(await this.status());
     if (pathname === '/event') {
       await this.hookEvent((await req.json()) as HookPayload & { session_id?: unknown });
@@ -45,6 +52,65 @@ export class RobotHub extends DurableObject<Env> {
 
   private robotSocket(): WebSocket | undefined {
     return this.ctx.getWebSockets(ROBOT_TAG).find((ws) => ws.readyState === WebSocket.OPEN);
+  }
+
+  /** A command from Claude, the page or voice mode. Legacy firmware gets calibrated turns. */
+  async command(cmd: Cmd): Promise<Reply> {
+    if (!isLegacy(await this.cachedStatus())) return this.send(cmd);
+    if (cmd.t === 'level') {
+      await this.ctx.storage.put('wantLevel', cmd.level);
+      await this.scheduleIdle(cmd.level);
+      return this.send({ t: 'level', level: 'quiet' }); // the firmware's own wheel fidgets drift
+    }
+    if (cmd.t === 'move' || cmd.t === 'stop' || cmd.t === 'trick') {
+      this.run++;
+      this.lastCmdAt = Date.now();
+    }
+    const plan = legacyPlan(cmd);
+    return plan ? this.play(plan) : this.send(cmd);
+  }
+
+  /** Sends the first step now and the rest in the background; any new motion cancels it. */
+  private async play(plan: Plan): Promise<Reply> {
+    const mine = this.run;
+    const [first, ...rest] = plan.steps;
+    const reply = await this.send(first.cmd);
+    if (!reply.ok) return reply;
+    this.busyUntil = Date.now() + plan.busyMs;
+    void (async () => {
+      let wait = first.waitMs;
+      for (const step of rest) {
+        if (wait) await sleep(wait);
+        if (mine !== this.run || !(await this.send(step.cmd)).ok) return;
+        wait = step.waitMs;
+      }
+    })();
+    return { ...reply, busyMs: plan.busyMs };
+  }
+
+  private async scheduleIdle(level: Level): Promise<void> {
+    if (level === 'quiet') await this.ctx.storage.deleteAlarm();
+    else if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + idleDelayMs(level, Math.random()));
+    }
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.robotSocket() || !isLegacy(await this.cachedStatus())) return;
+    const level = (await this.ctx.storage.get<Level>('wantLevel')) ?? 'normal';
+    if (level === 'quiet') return;
+    const now = Date.now();
+    if (now > this.busyUntil && now - this.lastCmdAt > IDLE_AFTER_CMD_MS) {
+      const name = pickIdle(level, Math.random());
+      const plan = legacyPlan({ t: 'trick', name });
+      if (plan) await this.play(plan);
+      else await this.send({ t: 'trick', name });
+    }
+    await this.ctx.storage.setAlarm(Date.now() + idleDelayMs(level, Math.random()));
+  }
+
+  private async cachedStatus(): Promise<Record<string, unknown>> {
+    return (await this.ctx.storage.get<Record<string, unknown>>('status')) ?? {};
   }
 
   async send(cmd: Cmd): Promise<Reply> {
@@ -81,8 +147,9 @@ export class RobotHub extends DurableObject<Env> {
   }
 
   async status(): Promise<Record<string, unknown>> {
-    const cached = (await this.ctx.storage.get<Record<string, unknown>>('status')) ?? {};
-    return { ...cached, online: !!this.robotSocket() };
+    const cached = await this.cachedStatus();
+    const want = isLegacy(cached) ? await this.ctx.storage.get<Level>('wantLevel') : undefined;
+    return { ...cached, ...(want ? { level: want } : {}), online: !!this.robotSocket() };
   }
 
   async webSocketMessage(_ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -96,6 +163,7 @@ export class RobotHub extends DurableObject<Env> {
     if (m.t === 'status') {
       const { t: _t, ...rest } = m;
       await this.ctx.storage.put('status', { ...rest, at: Date.now() });
+      if (isLegacy(rest)) await this.adoptLegacy(rest.level);
       return;
     }
     if (typeof m.id === 'number') {
@@ -104,6 +172,17 @@ export class RobotHub extends DurableObject<Env> {
       const { id: _id, ...reply } = m;
       resolve?.(reply as Reply);
     }
+  }
+
+  /** A legacy robot found at a moving level: remember that level, quiet the firmware. */
+  private async adoptLegacy(reported: unknown): Promise<void> {
+    let want = await this.ctx.storage.get<Level>('wantLevel');
+    if (!want) {
+      want = reported === 'party' ? 'party' : 'normal';
+      await this.ctx.storage.put('wantLevel', want);
+    }
+    if (reported !== 'quiet') void this.send({ t: 'level', level: 'quiet' });
+    await this.scheduleIdle(want);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {

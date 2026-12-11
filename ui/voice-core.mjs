@@ -42,7 +42,8 @@ const PREFERRED = [
 ];
 const MIN_CONTEXT = 4096;
 
-export function systemPrompt(lang) {
+export function systemPrompt(lang, memory = '') {
+  const notes = clean(memory, MEMORY_MAX);
   return [
     'You are Aurora, a tiny desk robot girl: two little wheels, a 0.96-inch screen with big',
     'expressive eyes, and a battery you are very proud of. You are the physical body of Claude,',
@@ -76,6 +77,7 @@ export function systemPrompt(lang) {
     'Answer ONLY with one JSON object, nothing else:',
     '{"say": "<what you say>", "face": "<face>", "actions": ["<action>", ...], "screen": "<text or empty>"}',
     `face is one of: ${FACES.join(', ')}.`,
+    ...(notes ? ['', 'What you remember about this human from earlier talks (use it naturally, never recite it):', notes] : []),
   ].join('\n');
 }
 
@@ -184,4 +186,54 @@ export function freeModels(json) {
     .map((m) => m.id);
   const preferred = PREFERRED.filter((id) => ids.includes(id));
   return [...preferred, ...ids.filter((id) => !preferred.includes(id))];
+}
+
+/** How long to wait after a command: the plan's own estimate, or longer if the relay
+ *  reports the robot busy for longer (it replays tricks for older firmware). */
+export function stepWaitMs(waitMs, reply) {
+  const busy = reply && typeof reply.busyMs === 'number' ? reply.busyMs + GAP_MS : 0;
+  return Math.max(waitMs, busy);
+}
+
+// ---- Long memory ----
+// The last KEEP_MESSAGES messages go to the model word for word. Past COMPACT_AT,
+// the oldest ones are folded into short notes ("compact") that ride in the system prompt.
+export const KEEP_MESSAGES = 40;
+export const COMPACT_AT = 60;
+export const MEMORY_MAX = 1500;
+
+/** history -> { old, keep } to fold, or null while it still fits. */
+export function planCompact(history) {
+  if (history.length <= COMPACT_AT) return null;
+  let cut = history.length - KEEP_MESSAGES;
+  while (cut < history.length && history[cut].role !== 'user') cut++;
+  return { old: history.slice(0, cut), keep: history.slice(cut) };
+}
+
+function spoken(m) {
+  if (m.role !== 'assistant') return m.content;
+  try {
+    return JSON.parse(m.content).say ?? m.content;
+  } catch {
+    return m.content;
+  }
+}
+
+/** Messages asking the model to merge old turns into the memory notes. */
+export function compactMessages(memory, old) {
+  const talk = old.map((m) => `${m.role === 'user' ? 'Human' : 'Aurora'}: ${spoken(m)}`).join('\n');
+  return [
+    {
+      role: 'system',
+      content: [
+        'You keep the long-term memory of Aurora, a little desk robot, about the human she talks to.',
+        'Merge the current notes with what matters from the conversation below: names (the human,',
+        'family, friends, pets), facts about their life, likes and dislikes, plans, promises,',
+        'running jokes, and what Aurora did or agreed to. Drop small talk and anything outdated.',
+        `Write plain short sentences in the conversation's language, at most ${MEMORY_MAX} characters.`,
+        'Reply with the updated notes only.',
+      ].join('\n'),
+    },
+    { role: 'user', content: `Current notes:\n${memory || '(none yet)'}\n\nConversation:\n${talk}` },
+  ];
 }

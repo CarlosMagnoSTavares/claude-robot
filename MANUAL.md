@@ -163,6 +163,7 @@ O microfone e o alto-falante são os do **celular**; o robô responde com rosto,
 - Personalidade: robozinha ingênua e fofa; às vezes a resposta inocente tem um duplo sentido que só adulto pega (nunca explícito).
 - "Auto" escolhe o melhor modelo grátis e troca sozinho se um estiver ocupado. Se aparecer "Free models are busy", espere uns segundos e fale de novo.
 - Fale com o celular perto; ele ouve de novo depois que termina de falar (e de se mexer).
+- **Memória longa:** ela lembra as últimas ~20 trocas palavra por palavra; as mais antigas viram anotações curtas sobre você (nomes, gostos, planos, piadas internas) que ela carrega pra sempre. Fica salvo só nesse celular, inclusive se fechar a página. **Forget conversation** apaga tudo.
 
 Dá pra mandar ele fazer tudo no meio da conversa, inclusive várias coisas em sequência (até 6 por resposta):
 

@@ -32,6 +32,7 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
     <div id="voiceState" class="hint"></div>
     <div id="voiceLog" class="voice-log"></div>
     <button id="forgetKey" class="small">Forget key</button>
+    <button id="forgetMemory" class="small">Forget conversation</button>
   </section>
 
   <section class="card">
