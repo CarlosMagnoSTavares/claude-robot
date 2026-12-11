@@ -31,5 +31,4 @@ void faceOpen();
 void faceShowMessage(const char* const* lines, uint8_t n, bool big, uint16_t secs);
 void faceClearMessage();
 void faceSetCaption(const char* text, uint16_t secs);  // "" clears; secs = 0: until cleared
-void faceSetDim(bool dim);
 void faceSetOfflineDot(bool on);

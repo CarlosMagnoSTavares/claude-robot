@@ -154,7 +154,6 @@ void faceSetCaption(const char* text, uint16_t secs) {
   captionUntil = (secs && caption[0]) ? millis() + secs * 1000UL : 0;
 }
 
-void faceSetDim(bool dim) { oled.dim(dim); }
 void faceSetOfflineDot(bool on) { offlineDot = on; }
 
 static void printCentered(FaceDisplay& d, const char* s, int16_t y, uint8_t size) {

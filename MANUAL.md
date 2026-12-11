@@ -14,7 +14,7 @@ Este é o guia de uso do dia a dia: como ligar o robô, conectar no Wi-Fi e brin
 - **Mensagens curtas** na tela, até ~60 caracteres. Até 20 caracteres saem em letra grande.
 - **Chamar sua atenção:** rosto de "?", uma sacudida e um texto curto, repetindo a cada 20 s por até 5 min.
 - **Reage ao Claude sozinho:** olhos "pensando" enquanto o Claude trabalha, "?" quando ele precisa de você, feliz quando termina.
-- **Modo ocioso:** de vez em quando faz uma gracinha sem sair do lugar. Depois de 10 min sem nada, fica sonolento e a tela escurece.
+- **Modo ocioso:** de vez em quando faz uma gracinha sem sair do lugar. A cada poucos segundos faz uma careta (pisca, olha pros lados, ri, coração, bocejo). A tela nunca apaga.
 - **Funciona em qualquer Wi-Fi comum** (guarda até 5 redes) e pode ser controlado de qualquer lugar pelo celular.
 
 Ele **não tem sensores**: não vê obstáculos nem a beira da mesa. Por isso todo movimento dura no máximo 3 s.

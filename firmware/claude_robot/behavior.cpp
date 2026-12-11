@@ -5,13 +5,16 @@
 #include <Preferences.h>
 
 // ---- Timings (tune with the owner) ----
-constexpr uint32_t SLEEPY_AFTER_MS = 600000;      // 10 min without commands
 constexpr uint32_t ATTN_REPEAT_MS = 20000;
 constexpr uint32_t ATTN_MAX_MS = 300000;
 constexpr uint32_t IDLE_NORMAL_MIN_MS = 120000, IDLE_NORMAL_MAX_MS = 300000;
 constexpr uint32_t IDLE_PARTY_MIN_MS = 45000, IDLE_PARTY_MAX_MS = 120000;
 constexpr uint8_t TRICK_SPEED = 80;
 constexpr uint8_t IDLE_SPEED = 55;
+// Visual-only fidgets (no wheels) keep the face lively between tricks.
+constexpr uint32_t FIDGET_QUIET_MIN_MS = 15000, FIDGET_QUIET_MAX_MS = 30000;
+constexpr uint32_t FIDGET_NORMAL_MIN_MS = 6000, FIDGET_NORMAL_MAX_MS = 15000;
+constexpr uint32_t FIDGET_PARTY_MIN_MS = 3000, FIDGET_PARTY_MAX_MS = 8000;
 
 // A step drives both wheels in one direction for ms, optionally moving the eyes.
 // dir: 'f' 'b' 'l' 'r' or 0 (stand still). look: -1 = leave eyes alone.
@@ -112,7 +115,7 @@ static Level level = Level::Normal;
 static Preferences prefs;
 static uint32_t lastActivity = 0;
 static uint32_t nextIdleAt = 0;
-static bool sleepy = false;
+static uint32_t nextFidgetAt = 0;
 static bool eyesClosed = false;
 static bool selfMotionOk = false;
 
@@ -140,12 +143,21 @@ static void scheduleIdle() {
                                  party ? IDLE_PARTY_MAX_MS : IDLE_NORMAL_MAX_MS);
 }
 
+static void scheduleFidget() {
+  const uint32_t lo = level == Level::Quiet ? FIDGET_QUIET_MIN_MS
+                      : level == Level::Party ? FIDGET_PARTY_MIN_MS : FIDGET_NORMAL_MIN_MS;
+  const uint32_t hi = level == Level::Quiet ? FIDGET_QUIET_MAX_MS
+                      : level == Level::Party ? FIDGET_PARTY_MAX_MS : FIDGET_NORMAL_MAX_MS;
+  nextFidgetAt = millis() + random(lo, hi);
+}
+
 void behaviorInit() {
   prefs.begin("robot", false);
   const uint8_t saved = prefs.getUChar("level", (uint8_t)Level::Normal);
   level = saved <= (uint8_t)Level::Party ? (Level)saved : Level::Normal;
   lastActivity = millis();
   scheduleIdle();
+  scheduleFidget();
 }
 
 Level behaviorLevel() { return level; }
@@ -155,15 +167,12 @@ void behaviorSetLevel(Level l) {
   level = l;
   prefs.putUChar("level", (uint8_t)l);
   scheduleIdle();
+  scheduleFidget();
 }
 
 void behaviorNoteActivity() {
   lastActivity = millis();
-  if (sleepy) {
-    sleepy = false;
-    faceSetDim(false);
-    faceSetExpr(Expr::Neutral, 0);
-  }
+  scheduleFidget();
   if (eyesClosed) {
     eyesClosed = false;
     faceSetExpr(Expr::Neutral, 0);  // reopens the eyes
@@ -236,7 +245,7 @@ void behaviorAttentionClear() {
   if (!attn.active) return;
   attn.active = false;
   faceSetCaption("", 0);
-  faceSetExpr(sleepy ? Expr::Sleepy : Expr::Neutral, 0);
+  faceSetExpr(Expr::Neutral, 0);
 }
 
 static void attentionUpdate() {
@@ -274,20 +283,34 @@ bool behaviorEvent(const char* e) {
   return true;
 }
 
-static void idleUpdate() {
-  const uint32_t now = millis();
-  if (!sleepy && now - lastActivity > SLEEPY_AFTER_MS && !attn.active) {
-    sleepy = true;
-    faceSetExpr(Expr::Sleepy, 0);
-    faceSetDim(true);
+// A short facial gesture, only over the plain resting face (never over thinking,
+// attention, a trick or a face Claude chose).
+static void fidget() {
+  static const LookDir DIRS[] = {LookDir::NorthEast, LookDir::NorthWest, LookDir::East,
+                                 LookDir::West, LookDir::SouthEast, LookDir::SouthWest};
+  switch (random(9)) {
+    case 0: faceSetExpr(Expr::Happy, 2000); break;
+    case 1: faceSetExpr(Expr::Curious, 2500); break;
+    case 2: faceSetExpr(Expr::Love, 2000); break;
+    case 3: faceSetExpr(Expr::Surprised, 1200); break;
+    case 4: faceSetExpr(Expr::Happy, 1500); faceLaugh(); break;
+    case 5: faceConfused(); break;
+    case 6: faceSetExpr(Expr::Sleepy, 2500); break;  // yawn
+    default: faceLook(DIRS[random(sizeof(DIRS) / sizeof(DIRS[0]))], 1500); break;
   }
-  if (seq.active || attn.active || eyesClosed || !due(nextIdleAt)) return;
+}
+
+static void idleUpdate() {
+  if (seq.active || attn.active || eyesClosed) return;
+  if (due(nextFidgetAt)) {
+    scheduleFidget();
+    if (faceExpr() == Expr::Neutral) fidget();
+  }
+  if (!due(nextIdleAt)) return;
   scheduleIdle();
-  if (level == Level::Quiet) return;
-  // Sleepy robots only yawn.
-  const char* pick = sleepy          ? "yawn"
-                     : selfMotionOk  ? IDLE_TRICKS[random(sizeof(IDLE_TRICKS) / sizeof(IDLE_TRICKS[0]))]
-                                     : STILL_TRICKS[random(sizeof(STILL_TRICKS) / sizeof(STILL_TRICKS[0]))];
+  if (level == Level::Quiet || faceExpr() != Expr::Neutral) return;
+  const char* pick = selfMotionOk ? IDLE_TRICKS[random(sizeof(IDLE_TRICKS) / sizeof(IDLE_TRICKS[0]))]
+                                  : STILL_TRICKS[random(sizeof(STILL_TRICKS) / sizeof(STILL_TRICKS[0]))];
   runTrick(pick, IDLE_SPEED);
 }
 

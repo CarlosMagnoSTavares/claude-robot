@@ -4,7 +4,7 @@ Give your Claude a body. This turns the **Spotpear ESP32-C3 Mini Robot Car B** (
 
 - Claude can **drive it, change its face, show short messages and call for your attention** through an MCP server.
 - It **reacts on its own** to what Claude is doing: thinking eyes while Claude works, a "?" and a wiggle when Claude needs you, a happy nod when a task is done.
-- When nobody drives it, it does **small idle tricks** (look around, yawn, wiggle…) and gets sleepy after 10 minutes.
+- When nobody drives it, it does **small idle tricks** (look around, yawn, wiggle…) and keeps the face lively with small visual gestures every few seconds (the screen never sleeps).
 - It joins **any normal Wi-Fi** (up to 5 saved networks), so it works at home, at the office or on your phone's hotspot. You control it from anywhere through a small Cloudflare relay.
 - **English control page** on your phone, online (with a token) and offline (setup hotspot).
 
