@@ -122,7 +122,8 @@ The online page has a **Voice** panel: talk to the robot with your phone's micro
 - Speech recognition and speech synthesis run in the phone's browser (Chrome on Android/desktop, Safari on iPhone).
 - Replies come from a **free [OpenRouter](https://openrouter.ai/keys) model**. Paste your OpenRouter key in the panel: it is stored only in that browser and sent only to openrouter.ai (the page's CSP allows exactly that), never to your relay.
 - "Auto" tries the best free model first and moves to the next one when a free model is busy (rate limited).
-- The model may only choose from a fixed list of faces and actions; moves are 0.4 s at 60% speed.
+- Ask it to do anything its body can do, mid-conversation: tricks (dance, spin, nap...), moves with a duration ("go forward for 2 seconds", "turn left"), looking around, stop, writing on the screen, changing the mood level. Several in a row work too ("dance, then spin and look up"); they run in order while it talks.
+- The model may only choose from a fixed list of faces and actions (at most 6 per reply); moves are 0.3–3 s at 70% speed.
 
 Logic tests: `node --test ui/voice-core.test.mjs`.
 

@@ -5,14 +5,30 @@
 export const FACES = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'curious',
   'confused', 'love', 'tired', 'sleepy', 'question'];
 
-// No "rest" (closes the eyes) and no long moves: it lives on a desk.
-export const ACTIONS = ['none', 'dance', 'wiggle', 'party', 'spin', 'nod', 'shake',
-  'look_around', 'yawn', 'forward', 'back', 'left', 'right'];
-
+const TRICK_MS = { // how long each firmware trick keeps the robot busy
+  dance: 1460, wiggle: 540, party: 3640, spin: 1720, nod: 480, shake: 400,
+  look_around: 2400, yawn: 1500, rest: 0,
+};
 const MOVES = { forward: 'f', back: 'b', left: 'l', right: 'r' };
-const MOVE_MS = 400;
-const MOVE_SPEED = 60;
+// Robot's point of view, like the MCP look tool: its left is the viewer's right (east).
+const LOOKS = { look_up: 'n', look_down: 's', look_left: 'e', look_right: 'w', look_center: 'c' };
+const LEVELS = { level_quiet: 'quiet', level_normal: 'normal', level_party: 'party' };
+
+/** Everything the model may ask the robot to do. Moves also take seconds: "forward 2". */
+export const ACTIONS = [...Object.keys(TRICK_MS), ...Object.keys(MOVES), ...Object.keys(LOOKS),
+  'stop', ...Object.keys(LEVELS)];
+
+const MOVE_SPEED = 70;
+const MOVE_DEFAULT_MS = { f: 1000, b: 1000, l: 500, r: 500 };
+const MOVE_MIN_MS = 300;
+const MOVE_MAX_MS = 3000;
+const TURN_LOOKAHEAD_MS = 250; // firmware glances before turning
+const GAP_MS = 300;
+const MAX_ACTIONS = 6;
 const MAX_SAY = 400;
+const MAX_SCREEN = 60;
+const FACE_SECS = 6;
+const SCREEN_SECS = 8;
 
 // Tried first when available; OpenRouter's free list changes often, so any other
 // free model with enough context is the fallback.
@@ -41,21 +57,33 @@ export function systemPrompt(lang) {
     `Speak ${lang} (match the language the human uses). Your reply is read aloud by a`,
     'phone in a robot voice: at most two short sentences, no emojis, no markdown, no lists.',
     '',
+    'Your body can do these actions:',
+    `- tricks: ${Object.keys(TRICK_MS).join(', ')} (rest = close your eyes and nap)`,
+    '- move: forward, back (about 1 second); left, right (turn in place, about half a second).',
+    '  Add seconds for longer or shorter: "forward 2", "left 1.5" (0.3 to 3 seconds).',
+    `- look: ${Object.keys(LOOKS).join(', ')}`,
+    '- stop: stop the wheels',
+    `- mood level: ${Object.keys(LEVELS).join(', ')} (how much you fidget on your own)`,
+    '- screen: write a short text on your screen (put it in "screen")',
+    '',
+    'When the human asks you to do something your body can do (dance, walk, go forward, turn,',
+    'spin, look somewhere, stop, nap, write on the screen, change your mood level...),',
+    'you MUST do it: put the matching actions in "actions", in the order asked, then comment on it in',
+    `character. Up to ${MAX_ACTIONS} actions. When nobody asked, you may add one small fitting action, or none.`,
+    '',
     'Answer ONLY with one JSON object, nothing else:',
-    '{"say": "<what you say>", "face": "<face>", "action": "<action>"}',
+    '{"say": "<what you say>", "face": "<face>", "actions": ["<action>", ...], "screen": "<text or empty>"}',
     `face is one of: ${FACES.join(', ')}.`,
-    `action is one of: ${ACTIONS.join(', ')}.`,
-    'Pick the face and action that fit your reply; "none" is fine and common. Moves are tiny.',
   ].join('\n');
 }
 
-function cleanSay(s) {
-  return String(s)
+function clean(s, max) {
+  return String(s ?? '')
     .replace(/[*_`#~>]/g, '')
     .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, MAX_SAY);
+    .slice(0, max);
 }
 
 function findJson(text) {
@@ -70,24 +98,57 @@ function findJson(text) {
   }
 }
 
-/** Model text -> { say, face, action }, always with allowed face/action values. */
+/** "Forward: 2" -> "forward 2"; anything not offered to the model -> null. */
+function normalizeAction(a) {
+  if (typeof a !== 'string') return null;
+  const s = a.trim().toLowerCase();
+  const move = /^(forward|back|left|right)(?:[\s:_]+(\d+(?:\.\d+)?))?$/.exec(s);
+  if (move) return move[2] ? `${move[1]} ${move[2]}` : move[1];
+  return ACTIONS.includes(s) ? s : null;
+}
+
+/** Model text -> { say, face, actions, screen }, keeping only allowed values. */
 export function parseReply(text) {
   const raw = String(text ?? '');
   const obj = findJson(raw);
-  const say = cleanSay(obj && typeof obj.say === 'string' ? obj.say : raw);
+  const say = clean(obj && typeof obj.say === 'string' ? obj.say : raw, MAX_SAY);
   const face = obj && FACES.includes(obj.face) ? obj.face : 'happy';
-  const action = obj && ACTIONS.includes(obj.action) ? obj.action : 'none';
-  return { say, face, action };
+  const asked = Array.isArray(obj?.actions) ? obj.actions : obj?.action ? [obj.action] : [];
+  const actions = asked.map(normalizeAction).filter(Boolean).slice(0, MAX_ACTIONS);
+  const screen = clean(obj?.screen, MAX_SCREEN);
+  return { say, face, actions, screen };
 }
 
-/** Action name -> relay commands (empty for none or anything unknown). */
-export function actionCommands(action) {
-  if (MOVES[action]) return [{ t: 'move', dir: MOVES[action], ms: MOVE_MS, speed: MOVE_SPEED }];
-  if (action !== 'none' && ACTIONS.includes(action)) return [{ t: 'trick', name: action }];
-  return [];
+function actionStep(action) {
+  const [name, secs] = action.split(' ');
+  if (MOVES[name]) {
+    const dir = MOVES[name];
+    const ms = secs === undefined ? MOVE_DEFAULT_MS[dir]
+      : Math.min(MOVE_MAX_MS, Math.max(MOVE_MIN_MS, Math.round(Number(secs) * 1000)));
+    const lookahead = dir === 'l' || dir === 'r' ? TURN_LOOKAHEAD_MS : 0;
+    return { cmd: { t: 'move', dir, ms, speed: MOVE_SPEED }, waitMs: ms + lookahead + GAP_MS };
+  }
+  if (name in TRICK_MS) return { cmd: { t: 'trick', name }, waitMs: TRICK_MS[name] + GAP_MS };
+  if (LOOKS[name]) return { cmd: { t: 'look', dir: LOOKS[name] }, waitMs: 900 };
+  if (LEVELS[name]) return { cmd: { t: 'level', level: LEVELS[name] }, waitMs: 100 };
+  if (name === 'stop') return { cmd: { t: 'stop' }, waitMs: 100 };
+  return null;
 }
 
-// Only explicitly free models: some zero-priced ids are billed per image/audio instead.
+/** Parsed reply -> relay commands in order, each with how long to wait before the next. */
+export function replyCommands(reply) {
+  const steps = [];
+  if (reply.face && reply.face !== 'neutral') {
+    steps.push({ cmd: { t: 'face', expr: reply.face, secs: FACE_SECS }, waitMs: 0 });
+  }
+  if (reply.screen) steps.push({ cmd: { t: 'msg', text: reply.screen, secs: SCREEN_SECS }, waitMs: 0 });
+  for (const a of reply.actions ?? []) {
+    const step = actionStep(a);
+    if (step) steps.push(step);
+  }
+  return steps;
+}
+
 const isFree = (m) => m.id.endsWith(':free') || m.id === 'openrouter/free';
 
 /** OpenRouter /models response -> free model ids, preferred first. */

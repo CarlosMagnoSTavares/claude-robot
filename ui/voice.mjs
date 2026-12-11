@@ -1,7 +1,7 @@
 // Voice mode for the online page: phone mic -> speech recognition -> OpenRouter
 // free model -> robot face/trick via /api/cmd + robot-voice speech on the phone.
 // The OpenRouter key stays in this browser and is sent only to openrouter.ai.
-import { actionCommands, freeModels, parseReply, systemPrompt } from './voice-core.mjs';
+import { freeModels, parseReply, replyCommands, systemPrompt } from './voice-core.mjs';
 
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'robotToken';
@@ -147,6 +147,18 @@ async function askModel(text) {
   throw new Error('Free models are busy. Try again in a moment.');
 }
 
+// Runs the reply's commands one after another, each after the previous motion ends.
+// A newer reply cancels the rest of an older sequence.
+let sequence = 0;
+async function perform(steps) {
+  const mine = ++sequence;
+  for (const { cmd, waitMs } of steps) {
+    if (mine !== sequence) return;
+    await robot(cmd);
+    if (waitMs) await new Promise((r) => setTimeout(r, waitMs));
+  }
+}
+
 // ---- Conversation loop ----
 async function handle(text) {
   busy = true;
@@ -157,11 +169,11 @@ async function handle(text) {
     const reply = parseReply(await askModel(text));
     history.push({ role: 'user', content: text }, { role: 'assistant', content: JSON.stringify(reply) });
     await robot({ t: 'event', e: 'idle' });
-    if (reply.face !== 'neutral') robot({ t: 'face', expr: reply.face, secs: 6 });
-    for (const cmd of actionCommands(reply.action)) robot(cmd);
-    log('bot', reply.say);
+    const acting = perform(replyCommands(reply)); // moves while it talks
+    log('bot', reply.say + (reply.actions.length ? '  [' + reply.actions.join(', ') + ']' : ''));
     setState('Speaking...');
     await speak(reply.say);
+    await acting; // listen again only after the robot finished moving
   } catch (e) {
     robot({ t: 'event', e: 'idle' });
     robot({ t: 'face', expr: 'confused', secs: 3 });
@@ -218,6 +230,7 @@ function start() {
 
 function stop() {
   active = false;
+  sequence++; // cancels any queued robot actions
   if (rec) rec.abort();
   speechSynthesis.cancel();
   $('voiceBtn').textContent = 'Start voice';

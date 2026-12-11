@@ -161,7 +161,20 @@ O microfone e o alto-falante são os do **celular**; o robô responde com rosto,
 - A chave fica só nesse navegador e vai só pra OpenRouter, nunca pro relay.
 - Personalidade: robozinho ingênuo e fofo; às vezes a resposta inocente tem um duplo sentido que só adulto pega (nunca explícito).
 - "Auto" escolhe o melhor modelo grátis e troca sozinho se um estiver ocupado. Se aparecer "Free models are busy", espere uns segundos e fale de novo.
-- Fale com o celular perto; ele ouve de novo depois que termina de falar.
+- Fale com o celular perto; ele ouve de novo depois que termina de falar (e de se mexer).
+
+Dá pra mandar ele fazer tudo no meio da conversa, inclusive várias coisas em sequência (até 6 por resposta):
+
+| Você fala | Ele faz |
+|---|---|
+| "dança!", "faz uma festa", "gira", "balança", "acena que sim", "nega com a cabeça" | dance, party, spin, wiggle, nod, shake |
+| "olha em volta", "boceja", "vai dormir" | look_around, yawn, rest (fecha os olhos até o próximo comando) |
+| "anda pra frente 2 segundos", "dá ré", "vira pra esquerda" | anda/vira (0,3 a 3 s) |
+| "olha pra cima / baixo / esquerda / direita / pra frente" | mexe os olhos |
+| "para!" | para as rodas |
+| "escreve OI na tela" | mostra o texto na tela por 8 s |
+| "fica quietinho", "modo festa", "volta ao normal" | muda o nível (quiet / party / normal) |
+| "dança e depois gira e olha pra cima" | faz tudo em ordem |
 
 ## 6. Reações automáticas (hooks)
 

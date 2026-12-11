@@ -1,52 +1,100 @@
 // Run: node --test ui/voice-core.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACTIONS, FACES, actionCommands, freeModels, parseReply, systemPrompt } from './voice-core.mjs';
+import { ACTIONS, FACES, freeModels, parseReply, replyCommands, systemPrompt } from './voice-core.mjs';
 
-test('parses a clean JSON reply', () => {
-  const r = parseReply('{"say":"Oi! Tudo bem?","face":"happy","action":"wiggle"}');
-  assert.deepEqual(r, { say: 'Oi! Tudo bem?', face: 'happy', action: 'wiggle' });
+const RELAY_TRICKS = ['dance', 'wiggle', 'party', 'spin', 'nod', 'shake', 'look_around', 'yawn', 'rest'];
+const RELAY_LOOKS = ['c', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
+const RELAY_EXPRS = ['neutral', 'happy', 'sad', 'angry', 'tired', 'surprised', 'curious',
+  'confused', 'thinking', 'love', 'question', 'sleepy'];
+
+test('parses a clean JSON reply with an action list', () => {
+  const r = parseReply('{"say":"Oi!","face":"happy","actions":["dance","forward 2"],"screen":""}');
+  assert.deepEqual(r, { say: 'Oi!', face: 'happy', actions: ['dance', 'forward 2'], screen: '' });
 });
 
 test('finds JSON wrapped in prose or code fences', () => {
-  const r = parseReply('Sure!\n```json\n{"say":"Beep boop","face":"love","action":"none"}\n```');
-  assert.deepEqual(r, { say: 'Beep boop', face: 'love', action: 'none' });
+  const r = parseReply('Sure!\n```json\n{"say":"Beep boop","face":"love","actions":[]}\n```');
+  assert.equal(r.say, 'Beep boop');
+  assert.equal(r.face, 'love');
+  assert.deepEqual(r.actions, []);
 });
 
-test('falls back to speaking plain text with a neutral face', () => {
+test('accepts the older single "action" field', () => {
+  assert.deepEqual(parseReply('{"say":"ok","face":"happy","action":"spin"}').actions, ['spin']);
+  assert.deepEqual(parseReply('{"say":"ok","face":"happy","action":"none"}').actions, []);
+});
+
+test('falls back to speaking plain text', () => {
   const r = parseReply('I am just a little robot.');
-  assert.deepEqual(r, { say: 'I am just a little robot.', face: 'happy', action: 'none' });
+  assert.deepEqual(r, { say: 'I am just a little robot.', face: 'happy', actions: [], screen: '' });
 });
 
-test('replaces unknown faces and actions with safe defaults', () => {
-  const r = parseReply('{"say":"Hi","face":"evil","action":"jump_off_desk"}');
+test('drops unknown faces and actions, keeps order, caps the list', () => {
+  const r = parseReply(JSON.stringify({
+    say: 'Hi', face: 'evil',
+    actions: ['jump_off_desk', 'DANCE', 'nod', 'rm -rf', 'left', 'right', 'stop', 'spin', 'wiggle', 'yawn'],
+  }));
   assert.equal(r.face, 'happy');
-  assert.equal(r.action, 'none');
+  assert.deepEqual(r.actions, ['dance', 'nod', 'left', 'right', 'stop', 'spin']);
 });
 
-test('strips markdown and emoji from what is spoken, and caps its length', () => {
-  const r = parseReply(JSON.stringify({ say: '**Olá** 🤖 *bip*', face: 'happy', action: 'none' }));
+test('strips markdown and emoji from speech and screen, and caps their length', () => {
+  const r = parseReply(JSON.stringify({ say: '**Olá** 🤖 *bip*', face: 'happy', actions: [], screen: '🔥 *Oi*' }));
   assert.equal(r.say, 'Olá bip');
-  const long = parseReply(JSON.stringify({ say: 'a'.repeat(1000), face: 'happy', action: 'none' }));
+  assert.equal(r.screen, 'Oi');
+  const long = parseReply(JSON.stringify({ say: 'a'.repeat(1000), screen: 'b'.repeat(200) }));
   assert.ok(long.say.length <= 400);
+  assert.ok(long.screen.length <= 60);
 });
 
-test('maps actions to relay commands; moves are short and slow', () => {
-  assert.deepEqual(actionCommands('dance'), [{ t: 'trick', name: 'dance' }]);
-  assert.deepEqual(actionCommands('forward'), [{ t: 'move', dir: 'f', ms: 400, speed: 60 }]);
-  assert.deepEqual(actionCommands('left'), [{ t: 'move', dir: 'l', ms: 400, speed: 60 }]);
-  assert.deepEqual(actionCommands('none'), []);
-  assert.deepEqual(actionCommands('rm -rf'), []);
+test('moves use the asked duration in seconds, clamped, at a gentle speed', () => {
+  const cmds = (a) => replyCommands({ face: 'neutral', actions: [a], screen: '' }).map((s) => s.cmd);
+  assert.deepEqual(cmds('forward 2'), [{ t: 'move', dir: 'f', ms: 2000, speed: 70 }]);
+  assert.deepEqual(cmds('forward'), [{ t: 'move', dir: 'f', ms: 1000, speed: 70 }]);
+  assert.deepEqual(cmds('back 0.1'), [{ t: 'move', dir: 'b', ms: 300, speed: 70 }]);
+  assert.deepEqual(cmds('left'), [{ t: 'move', dir: 'l', ms: 500, speed: 70 }]);
+  assert.deepEqual(cmds('right 9'), [{ t: 'move', dir: 'r', ms: 3000, speed: 70 }]);
 });
 
-test('every action and face offered to the model is one the robot accepts', () => {
-  const TRICKS = ['dance', 'wiggle', 'party', 'spin', 'nod', 'shake', 'look_around', 'yawn'];
+test('maps every kind of action to a relay command', () => {
+  const plan = replyCommands({
+    face: 'love',
+    screen: 'Oi!',
+    actions: ['dance', 'look_left', 'look_up', 'stop', 'level_party', 'rest'],
+  });
+  assert.deepEqual(plan.map((s) => s.cmd), [
+    { t: 'face', expr: 'love', secs: 6 },
+    { t: 'msg', text: 'Oi!', secs: 8 },
+    { t: 'trick', name: 'dance' },
+    { t: 'look', dir: 'e' },
+    { t: 'look', dir: 'n' },
+    { t: 'stop' },
+    { t: 'level', level: 'party' },
+    { t: 'trick', name: 'rest' },
+  ]);
+});
+
+test('waits for each motion to finish before the next one', () => {
+  const plan = replyCommands({ face: 'neutral', screen: '', actions: ['dance', 'forward 2', 'nod'] });
+  assert.ok(plan[0].waitMs >= 1400, 'dance lasts ~1.5 s');
+  assert.ok(plan[1].waitMs >= 2000, 'move lasts its duration');
+  assert.equal(plan.length, 3);
+});
+
+test('a neutral face sends no face command', () => {
+  assert.deepEqual(replyCommands({ face: 'neutral', screen: '', actions: [] }), []);
+});
+
+test('everything offered to the model is accepted by the relay', () => {
+  for (const f of FACES) assert.ok(RELAY_EXPRS.includes(f), f);
   for (const a of ACTIONS) {
-    if (a === 'none' || ['forward', 'back', 'left', 'right'].includes(a)) continue;
-    assert.ok(TRICKS.includes(a), a);
+    const plan = replyCommands({ face: 'neutral', screen: '', actions: [a] });
+    assert.equal(plan.length, 1, a);
+    const { cmd } = plan[0];
+    if (cmd.t === 'trick') assert.ok(RELAY_TRICKS.includes(cmd.name), a);
+    if (cmd.t === 'look') assert.ok(RELAY_LOOKS.includes(cmd.dir), a);
   }
-  assert.ok(!FACES.includes('question') || FACES.length > 0);
-  assert.ok(!ACTIONS.includes('rest'), 'rest would close the eyes mid-conversation');
 });
 
 test('lists only free text models, preferred ones first', () => {
@@ -57,19 +105,19 @@ test('lists only free text models, preferred ones first', () => {
       { id: 'google/gemma-4-31b-it:free', pricing: { prompt: '0', completion: '0' }, context_length: 262144 },
       { id: 'tiny/ctx:free', pricing: { prompt: '0', completion: '0' }, context_length: 2048 },
       { id: 'google/lyria-3-pro-preview', pricing: { prompt: '0', completion: '0' }, context_length: 1048576,
-        architecture: { output_modalities: ['audio'] } },
-      { id: 'openrouter/free', pricing: { prompt: '0', completion: '0' }, context_length: 200000,
-        architecture: { output_modalities: ['text'] } },
+        architecture: { output_modalities: ['text', 'audio'] } },
+      { id: 'openrouter/free', pricing: { prompt: '0', completion: '0' }, context_length: 200000 },
     ],
   };
   assert.deepEqual(freeModels(models), ['google/gemma-4-31b-it:free', 'openrouter/free', 'some/small-model:free']);
   assert.deepEqual(freeModels({}), []);
 });
 
-test('system prompt names the language, the JSON shape and the content limits', () => {
+test('system prompt tells the model to obey requests and lists every action', () => {
   const p = systemPrompt('pt-BR');
   assert.match(p, /pt-BR/);
-  assert.match(p, /"say"/);
+  assert.match(p, /"actions"/);
+  assert.match(p, /must do it/i);
   for (const a of ACTIONS) assert.ok(p.includes(a), a);
   assert.match(p, /never explicit/i);
 });
