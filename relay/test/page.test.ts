@@ -54,3 +54,26 @@ describe('Claude Code connect script', () => {
     expect(html).toContain('id="connect-cmd"');
   });
 });
+
+describe('voice mode', () => {
+  it('serves the voice modules', async () => {
+    for (const path of ['/voice.mjs', '/voice-core.mjs']) {
+      const res = await SELF.fetch(`https://robot.test${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Content-Type')).toContain('javascript');
+    }
+    expect(await (await SELF.fetch('https://robot.test/voice-core.mjs')).text()).toContain('export function parseReply');
+  });
+
+  it('lets the page reach OpenRouter directly and nothing else external', async () => {
+    const csp = (await SELF.fetch('https://robot.test/')).headers.get('Content-Security-Policy') ?? '';
+    expect(csp).toContain("connect-src 'self' https://openrouter.ai");
+    expect(csp).not.toContain('unsafe-inline');
+  });
+
+  it('has a Voice panel loaded as a module', async () => {
+    const html = await (await SELF.fetch('https://robot.test/')).text();
+    expect(html).toContain('id="voiceCard"');
+    expect(html).toContain('<script type="module" src="/voice.mjs"></script>');
+  });
+});

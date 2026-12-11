@@ -22,6 +22,17 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
 </section>
 
 <main id="app">
+  <section id="voiceCard" class="card hidden">
+    <h2>Voice</h2>
+    <p class="hint">Talk with the robot using this phone's mic and speaker. It answers with a free <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter</a> model; your key stays in this browser and is sent only to openrouter.ai.</p>
+    <input id="orKey" type="password" autocomplete="off" placeholder="OpenRouter API key (sk-or-...)">
+    <select id="orModel"></select>
+    <button id="voiceBtn" class="primary">Start voice</button>
+    <div id="voiceState" class="hint"></div>
+    <div id="voiceLog" class="voice-log"></div>
+    <button id="forgetKey" class="small">Forget key</button>
+  </section>
+
   <section class="card">
     <h2>Drive</h2>
     <div class="pad">
@@ -98,6 +109,7 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
 </main>
 <p id="toast" class="toast"></p>
 <script src="/app.js"></script>
+
 </body>
 </html>
 )~~~";
@@ -134,6 +146,16 @@ input[type=range]{padding:0;border:0;background:none}
 .hint{color:#aaa;font-size:.85rem;margin:0 0 10px}
 .cmd{background:#111;color:#e8c4b4;border-radius:10px;padding:10px;font-size:.75rem;white-space:pre-wrap;word-break:break-all;user-select:all;margin:0 0 10px}
 details summary{color:#aaa;font-size:.85rem;margin-top:10px;cursor:pointer}
+#voiceCard input,#voiceCard select{width:100%;box-sizing:border-box;margin-bottom:8px;background:#111;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;font-size:.95rem}
+#voiceBtn{width:100%;font-size:1.1rem;padding:16px}
+#voiceState{margin-top:8px;min-height:1.2em}
+.voice-log{max-height:240px;overflow-y:auto;font-size:.9rem}
+.voice-line{padding:6px 0;border-bottom:1px solid #2a2a2a}
+.voice-line.me{color:#9ab}
+.voice-line.bot{color:#e8c4b4}
+.voice-line.err{color:#e77}
+#voiceCard a{color:#d97757}
+button.small{margin-top:8px;padding:6px 10px;font-size:.8rem;background:transparent;color:#888}
 )~~~";
 static const char PAGE_JS[] PROGMEM = R"~~~('use strict';
 (() => {

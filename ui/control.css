@@ -31,3 +31,13 @@ input[type=range]{padding:0;border:0;background:none}
 .hint{color:#aaa;font-size:.85rem;margin:0 0 10px}
 .cmd{background:#111;color:#e8c4b4;border-radius:10px;padding:10px;font-size:.75rem;white-space:pre-wrap;word-break:break-all;user-select:all;margin:0 0 10px}
 details summary{color:#aaa;font-size:.85rem;margin-top:10px;cursor:pointer}
+#voiceCard input,#voiceCard select{width:100%;box-sizing:border-box;margin-bottom:8px;background:#111;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;font-size:.95rem}
+#voiceBtn{width:100%;font-size:1.1rem;padding:16px}
+#voiceState{margin-top:8px;min-height:1.2em}
+.voice-log{max-height:240px;overflow-y:auto;font-size:.9rem}
+.voice-line{padding:6px 0;border-bottom:1px solid #2a2a2a}
+.voice-line.me{color:#9ab}
+.voice-line.bot{color:#e8c4b4}
+.voice-line.err{color:#e77}
+#voiceCard a{color:#d97757}
+button.small{margin-top:8px;padding:6px 10px;font-size:.8rem;background:transparent;color:#888}

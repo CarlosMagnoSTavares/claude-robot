@@ -19,6 +19,17 @@
 </section>
 
 <main id="app">
+  <section id="voiceCard" class="card hidden">
+    <h2>Voice</h2>
+    <p class="hint">Talk with the robot using this phone's mic and speaker. It answers with a free <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter</a> model; your key stays in this browser and is sent only to openrouter.ai.</p>
+    <input id="orKey" type="password" autocomplete="off" placeholder="OpenRouter API key (sk-or-...)">
+    <select id="orModel"></select>
+    <button id="voiceBtn" class="primary">Start voice</button>
+    <div id="voiceState" class="hint"></div>
+    <div id="voiceLog" class="voice-log"></div>
+    <button id="forgetKey" class="small">Forget key</button>
+  </section>
+
   <section class="card">
     <h2>Drive</h2>
     <div class="pad">
@@ -95,5 +106,6 @@
 </main>
 <p id="toast" class="toast"></p>
 <script src="/app.js"></script>
+<!--voice--><script type="module" src="/voice.mjs"></script><!--/voice-->
 </body>
 </html>

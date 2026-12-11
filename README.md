@@ -36,6 +36,20 @@ The robot only makes an **outbound** connection, so it works behind any router o
 | `hooks/` | Claude Code hook script + installer |
 | `scripts/` | Windows PowerShell build/flash/backup/rollback helpers |
 
+## Wiring
+
+![Wiring: ESP32-C3 SuperMini, MX1508 motor driver, SSD1306 OLED, 2 N20 motors, 18350 battery](docs/wiring.jpg)
+
+| ESP32-C3 pin | Goes to |
+|---|---|
+| 8 | OLED SDA |
+| 9 | OLED SCK (SCL) |
+| 3 / 2 | Motor driver IN1 / IN2 (right wheel: forward / back) |
+| 1 / 0 | Motor driver IN3 / IN4 (left wheel: back / forward) |
+| 5V, G | Battery + / - (also motor driver + / -, OLED VDD / GND) |
+
+Wired differently? Change the pins in `firmware/claude_robot/config.h`. The OLED sits upside down in the Spotpear frame, so the firmware rotates the image (`SCREEN_ROTATION`).
+
 ## What you need
 
 - The robot, assembled (Basic version), and a USB-C **data** cable.
@@ -100,6 +114,17 @@ If the upload fails: hold **BOOT**, tap **RST**, release **BOOT**, run it again.
 ### 4. Online page
 
 Open `https://<your relay host>/` on any device and paste your `USER_TOKEN` once (it stays in that browser). Drive, play tricks, change faces, send messages, set the mood level, manage Wi-Fi.
+
+### Voice mode (phone)
+
+The online page has a **Voice** panel: talk to the robot with your phone's microphone and hear it answer in a squeaky robot voice, while it reacts with faces, tricks and tiny moves. Its personality is a sweet, naive little robot whose innocent answers sometimes carry a double meaning only adults catch (never explicit).
+
+- Speech recognition and speech synthesis run in the phone's browser (Chrome on Android/desktop, Safari on iPhone).
+- Replies come from a **free [OpenRouter](https://openrouter.ai/keys) model**. Paste your OpenRouter key in the panel: it is stored only in that browser and sent only to openrouter.ai (the page's CSP allows exactly that), never to your relay.
+- "Auto" tries the best free model first and moves to the next one when a free model is busy (rate limited).
+- The model may only choose from a fixed list of faces and actions; moves are 0.4 s at 60% speed.
+
+Logic tests: `node --test ui/voice-core.test.mjs`.
 
 ### 5. Connect Claude Code (MCP + hooks, one command)
 

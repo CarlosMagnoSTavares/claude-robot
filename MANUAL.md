@@ -148,6 +148,21 @@ um truque curto ao concluir algo grande. Respeite o nível atual (quiet = só ro
 
 ---
 
+## 5b. Modo voz (conversar com o robô pelo celular)
+
+O microfone e o alto-falante são os do **celular**; o robô responde com rosto, truques e movimentinhos.
+
+1. Crie uma chave grátis em https://openrouter.ai/keys (conta grátis; os modelos `:free` não cobram).
+2. No celular, abra `https://robot.example.com` (Chrome no Android, Safari no iPhone).
+3. No painel **Voice**, cole a chave e toque em **Start voice**. Permita o microfone.
+4. Fale. Ele pensa (olhos "pensando"), responde com voz de robozinho e reage no robô.
+5. **Stop voice** para. **Forget key** apaga a chave do celular.
+
+- A chave fica só nesse navegador e vai só pra OpenRouter, nunca pro relay.
+- Personalidade: robozinho ingênuo e fofo; às vezes a resposta inocente tem um duplo sentido que só adulto pega (nunca explícito).
+- "Auto" escolhe o melhor modelo grátis e troca sozinho se um estiver ocupado. Se aparecer "Free models are busy", espere uns segundos e fale de novo.
+- Fale com o celular perto; ele ouve de novo depois que termina de falar.
+
 ## 6. Reações automáticas (hooks)
 
 Já estão instalados. Funcionam sozinhos, sem o Claude precisar lembrar do robô:

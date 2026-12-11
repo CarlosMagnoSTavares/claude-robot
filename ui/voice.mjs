@@ -1,0 +1,247 @@
+// Voice mode for the online page: phone mic -> speech recognition -> OpenRouter
+// free model -> robot face/trick via /api/cmd + robot-voice speech on the phone.
+// The OpenRouter key stays in this browser and is sent only to openrouter.ai.
+import { actionCommands, freeModels, parseReply, systemPrompt } from './voice-core.mjs';
+
+const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = 'robotToken';
+const OR_KEY = 'openrouterKey';
+const OR_MODEL = 'openrouterModel';
+const OR_API = 'https://openrouter.ai/api/v1';
+const HISTORY_TURNS = 12;
+const MAX_TRIES = 4;
+
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const lang = navigator.language || 'en-US';
+
+let active = false;
+let busy = false;
+let rec = null;
+let models = [];
+let audio = null;
+const history = [];
+
+function robot(cmd) {
+  return fetch('/api/cmd', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || ''),
+    },
+    body: JSON.stringify(cmd),
+  }).catch(() => null);
+}
+
+function setState(text) { $('voiceState').textContent = text; }
+
+function log(who, text) {
+  const line = document.createElement('div');
+  line.className = 'voice-line ' + who;
+  line.textContent = (who === 'me' ? 'You: ' : who === 'bot' ? 'Robot: ' : '') + text;
+  $('voiceLog').prepend(line);
+  while ($('voiceLog').childElementCount > 30) $('voiceLog').lastChild.remove();
+}
+
+// ---- Robot voice: a few beeps, then high-pitched speech ----
+function beeps() {
+  if (!audio) return Promise.resolve();
+  const t0 = audio.currentTime;
+  for (let i = 0; i < 3; i++) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 600 + Math.random() * 900;
+    gain.gain.value = 0.04;
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t0 + i * 0.09);
+    osc.stop(t0 + i * 0.09 + 0.06);
+  }
+  return new Promise((r) => setTimeout(r, 300));
+}
+
+function pickVoice() {
+  const voices = speechSynthesis.getVoices();
+  const base = lang.slice(0, 2).toLowerCase();
+  return voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ||
+    voices.find((v) => v.lang.toLowerCase().startsWith(base)) || null;
+}
+
+async function speak(text) {
+  if (!text) return;
+  await beeps();
+  await new Promise((resolve) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    const v = pickVoice();
+    if (v) u.voice = v;
+    u.pitch = 1.9;
+    u.rate = 1.12;
+    // Some mobile browsers never fire onend: never hang the conversation on it.
+    const guard = setTimeout(resolve, 3000 + text.length * 110);
+    u.onend = u.onerror = () => { clearTimeout(guard); resolve(); };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  });
+}
+
+// ---- OpenRouter ----
+async function loadModels() {
+  try {
+    const res = await fetch(OR_API + '/models');
+    models = freeModels(await res.json());
+  } catch {
+    models = [];
+  }
+  const sel = $('orModel');
+  sel.replaceChildren();
+  const auto = document.createElement('option');
+  auto.value = '';
+  auto.textContent = models.length ? 'Auto (best free model)' : 'Auto (could not list models)';
+  sel.append(auto);
+  for (const id of models) {
+    const o = document.createElement('option');
+    o.value = id;
+    o.textContent = id;
+    sel.append(o);
+  }
+  sel.value = models.includes(localStorage.getItem(OR_MODEL)) ? localStorage.getItem(OR_MODEL) : '';
+}
+
+function candidates() {
+  const chosen = $('orModel').value;
+  const list = chosen ? [chosen, ...models.filter((m) => m !== chosen)] : models;
+  return list.slice(0, MAX_TRIES);
+}
+
+async function askModel(text) {
+  const key = localStorage.getItem(OR_KEY) || '';
+  const messages = [
+    { role: 'system', content: systemPrompt(lang) },
+    ...history.slice(-HISTORY_TURNS),
+    { role: 'user', content: text },
+  ];
+  const tries = candidates();
+  if (!tries.length) throw new Error('No free OpenRouter model available right now.');
+  for (const model of tries) {
+    let res;
+    try {
+      res = await fetch(OR_API + '/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + key,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': location.origin,
+          'X-Title': 'Claude Robot',
+        },
+        body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: 220 }),
+      });
+    } catch {
+      continue;
+    }
+    if (res.status === 401) throw new Error('OpenRouter rejected the key.');
+    if (!res.ok) continue; // rate limited (429) or model gone: try the next free model
+    const data = await res.json().catch(() => null);
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content === 'string' && content.trim()) return content;
+  }
+  throw new Error('Free models are busy. Try again in a moment.');
+}
+
+// ---- Conversation loop ----
+async function handle(text) {
+  busy = true;
+  log('me', text);
+  setState('Thinking...');
+  robot({ t: 'event', e: 'working' });
+  try {
+    const reply = parseReply(await askModel(text));
+    history.push({ role: 'user', content: text }, { role: 'assistant', content: JSON.stringify(reply) });
+    await robot({ t: 'event', e: 'idle' });
+    if (reply.face !== 'neutral') robot({ t: 'face', expr: reply.face, secs: 6 });
+    for (const cmd of actionCommands(reply.action)) robot(cmd);
+    log('bot', reply.say);
+    setState('Speaking...');
+    await speak(reply.say);
+  } catch (e) {
+    robot({ t: 'event', e: 'idle' });
+    robot({ t: 'face', expr: 'confused', secs: 3 });
+    log('err', e.message);
+    if (/key/.test(e.message)) stop();
+  }
+  busy = false;
+  if (active) listen();
+}
+
+function listen() {
+  if (!active || busy) return;
+  let heard = '';
+  rec = new Recognition();
+  rec.lang = lang;
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.onresult = (ev) => {
+    const r = ev.results[ev.results.length - 1];
+    heard = r[0].transcript.trim();
+    setState((r.isFinal ? '' : '... ') + heard);
+  };
+  rec.onerror = (ev) => {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+      log('err', 'Microphone blocked. Allow it for this site and try again.');
+      stop();
+    }
+  };
+  rec.onend = () => {
+    rec = null;
+    if (!active) return;
+    if (heard) handle(heard);
+    else listen(); // silence: keep listening
+  };
+  setState('Listening... talk to the robot');
+  rec.start();
+}
+
+function start() {
+  const key = $('orKey').value.trim() || localStorage.getItem(OR_KEY) || '';
+  if (!key) { log('err', 'Paste your OpenRouter key first.'); return; }
+  localStorage.setItem(OR_KEY, key);
+  $('orKey').value = '';
+  $('orKey').placeholder = 'Key saved in this browser';
+  // Audio and speech must be unlocked inside the click on mobile browsers.
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  active = true;
+  $('voiceBtn').textContent = 'Stop voice';
+  robot({ t: 'face', expr: 'happy', secs: 2 });
+  listen();
+}
+
+function stop() {
+  active = false;
+  if (rec) rec.abort();
+  speechSynthesis.cancel();
+  $('voiceBtn').textContent = 'Start voice';
+  setState('Voice off');
+}
+
+function init() {
+  $('voiceCard').classList.remove('hidden');
+  if (!Recognition || !window.speechSynthesis) {
+    setState('This browser cannot do speech. Use Chrome (Android/desktop) or Safari (iPhone).');
+    $('voiceBtn').disabled = true;
+    return;
+  }
+  if (localStorage.getItem(OR_KEY)) $('orKey').placeholder = 'Key saved in this browser';
+  $('orModel').addEventListener('change', () => localStorage.setItem(OR_MODEL, $('orModel').value));
+  $('voiceBtn').addEventListener('click', () => (active ? stop() : start()));
+  $('forgetKey').addEventListener('click', () => {
+    localStorage.removeItem(OR_KEY);
+    $('orKey').placeholder = 'OpenRouter API key (sk-or-...)';
+    stop();
+  });
+  speechSynthesis.getVoices(); // starts loading voices
+  loadModels();
+  setState('Voice off');
+}
+
+if (document.body.dataset.mode === 'relay') init();
