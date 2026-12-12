@@ -6,4 +6,5 @@
 void presenceInit();
 void presenceUpdate();  // starts a short passive scan every few seconds, reacts when it ends
 bool presenceHere();
-uint8_t presenceNear();  // strong non-fixture devices in the last scan
+uint8_t presenceNear();
+bool presenceActive();  // false until Wi-Fi settled, and all boot long after a brownout  // strong non-fixture devices in the last scan

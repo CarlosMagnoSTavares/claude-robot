@@ -2,9 +2,14 @@
 #include "behavior.h"
 #include <BLEDevice.h>
 #include <BLEScan.h>
+#include <WiFi.h>
+#include <esp_system.h>
 
-constexpr uint32_t SCAN_SECS = 3;
-constexpr uint32_t SCAN_EVERY_MS = 10000;
+constexpr uint32_t SCAN_SECS = 2;
+constexpr uint32_t SCAN_EVERY_MS = 15000;
+// The radio's peaks browned out a USB-powered board when Bluetooth started with Wi-Fi:
+// start it only once Wi-Fi has been up a while, and never in a boot that followed a brownout.
+constexpr uint32_t START_AFTER_ONLINE_MS = 20000;
 constexpr uint32_t FORGET_MS = 10UL * 60 * 1000;  // unseen this long: drop (resets "fixture")
 constexpr uint8_t MAX_DEVICES = 32;
 constexpr uint8_t MAX_HITS = 48;
@@ -29,6 +34,8 @@ static uint32_t nextScanAt = 0;
 static PresenceState state{false, false, 0, 1};
 static uint8_t nearNow = 0;
 static BLEScan* scan = nullptr;
+static bool disabled = false;
+static uint32_t onlineSince = 0;
 
 static uint32_t fnv1a(const String& s) {
   uint32_t h = 2166136261u;
@@ -90,17 +97,30 @@ static void countNear(uint32_t now) {
 }
 
 void presenceInit() {
+  disabled = esp_reset_reason() == ESP_RST_BROWNOUT;
+}
+
+static void startBle() {
   BLEDevice::init("");
   scan = BLEDevice::getScan();
   scan->setAdvertisedDeviceCallbacks(&callbacks, false);
   scan->setActiveScan(false);  // listen only, never talk to anyone's phone
-  scan->setInterval(160);      // leave most of the radio to Wi-Fi
-  scan->setWindow(40);
-  nextScanAt = millis() + 5000;
+  scan->setInterval(300);      // listen 10 % of the time: most of the radio stays with Wi-Fi
+  scan->setWindow(30);
+  nextScanAt = millis() + 1000;
 }
 
 void presenceUpdate() {
-  if (!scan) return;
+  if (disabled) return;
+  if (!scan) {
+    if (WiFi.status() != WL_CONNECTED) {
+      onlineSince = 0;
+      return;
+    }
+    if (!onlineSince) onlineSince = millis();
+    if (millis() - onlineSince >= START_AFTER_ONLINE_MS) startBle();
+    return;
+  }
   const uint32_t now = millis();
   if (scanning) {
     if (!scanDone) return;
@@ -121,3 +141,4 @@ void presenceUpdate() {
 
 bool presenceHere() { return state.present; }
 uint8_t presenceNear() { return nearNow; }
+bool presenceActive() { return scan != nullptr; }

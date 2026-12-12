@@ -94,6 +94,7 @@ static void fillStatus(JsonObject out) {
   out["imu"] = imuPresent();
   out["here"] = presenceHere();
   out["near"] = presenceNear();
+  out["ble"] = presenceActive();
   const PomoAt pomo = pomoNow();
   out["pomo"] = pomo.phase == PomoPhase::Focus ? "focus" : pomo.phase == PomoPhase::Break ? "break" : "";
   if (pomo.phase != PomoPhase::Off) {
