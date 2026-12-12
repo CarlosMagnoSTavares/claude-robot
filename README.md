@@ -137,6 +137,7 @@ The online page has a **Voice** panel: talk to the robot with your phone's micro
 - "Auto" tries the best free model first and moves to the next one when a free model is busy (rate limited).
 - Ask it to do anything its body can do, mid-conversation: tricks (dance, spin, nap...), moves with a duration ("go forward for 2 seconds", "turn left"), looking around, stop, writing on the screen, changing the mood level. Several in a row work too ("dance, then spin and look up"); they run in order while it talks.
 - The model may only choose from a fixed list of faces and actions (at most 6 per reply); moves are 0.3–3 s at 70% speed.
+- Ask her to turn off and she really does: `{"t":"poweroff"}` closes her eyes, holds the wheel pins low, switches the screen and Wi-Fi off and enters deep sleep with no wake source. The power switch, a USB replug (battery switch off) or RST turns her back on.
 - Long memory: the last 40 messages go to the model word for word; past 60, the oldest are folded ("compacted") by the same free model into short notes about you (names, likes, plans, running jokes) that ride in the system prompt. History and notes stay in that browser's localStorage, are sent only to OpenRouter, and **Forget conversation** clears them.
 
 Logic tests: `node --test ui/voice-core.test.mjs`.

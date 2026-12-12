@@ -1,11 +1,13 @@
 #include "commands.h"
 #include "behavior.h"
+#include "motors.h"
 #include "config.h"
 #include "face.h"
 #include "imu.h"
 #include "netcfg.h"
 #include "routine.h"
 #include <WiFi.h>
+#include <esp_sleep.h>
 
 static bool fail(JsonObject out, const char* error) {
   out["ok"] = false;
@@ -89,9 +91,19 @@ static bool cmdWifiAdd(JsonObjectConst in, JsonObject out) {
 }
 
 static uint32_t rebootAt = 0;
+static uint32_t powerOffAt = 0;
+
+// Deep sleep with no wake source: only the power switch, a USB replug or RST wake it.
+static void powerOff() {
+  motorsPark();
+  faceOff();
+  WiFi.disconnect(true);
+  esp_deep_sleep_start();
+}
 
 void commandsLoop() {
   if (rebootAt && (int32_t)(millis() - rebootAt) >= 0) ESP.restart();
+  if (powerOffAt && (int32_t)(millis() - powerOffAt) >= 0) powerOff();
 }
 
 bool commandHandle(JsonObjectConst in, JsonObject out) {
@@ -128,6 +140,12 @@ bool commandHandle(JsonObjectConst in, JsonObject out) {
   if (strcmp(t, "wifi_add") == 0) return cmdWifiAdd(in, out);
   if (strcmp(t, "wifi_remove") == 0) {
     return netRemove(in["ssid"] | "") ? ok(out) : fail(out, "not found");
+  }
+  if (strcmp(t, "poweroff") == 0) {
+    behaviorStop();
+    faceSetExpr(Expr::Sleepy, 0);
+    powerOffAt = millis() + 2500;  // reply goes out, sleepy eyes while the phone says bye
+    return ok(out);
   }
   if (strcmp(t, "reboot") == 0) {
     behaviorStop();

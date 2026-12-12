@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { toAscii, validateCmd, wrapText } from '../src/commands';
 
 describe('validateCmd', () => {
+  it('accepts poweroff with no arguments', () => {
+    expect(validateCmd({ t: 'poweroff', extra: 1 })).toEqual({ ok: true, cmd: { t: 'poweroff' } });
+  });
+
   it('clamps move duration and speed', () => {
     expect(validateCmd({ t: 'move', dir: 'f', ms: 99999, speed: 5 })).toEqual({
       ok: true,

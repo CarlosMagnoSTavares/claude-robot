@@ -179,3 +179,12 @@ test('memory: notes go into the system prompt and are capped', async () => {
   assert.match(p, /Human is Carlos\. Likes pizza\./);
   assert.ok(systemPrompt('pt-BR', 'x'.repeat(MEMORY_MAX * 2)).length < systemPrompt('pt-BR', '').length + MEMORY_MAX + 200);
 });
+
+test('power_off turns the robot off, always as the last step', () => {
+  const r = parseReply('{"say":"tchau","face":"sleepy","actions":["Power_Off","dance"]}');
+  assert.deepEqual(r.actions, ['power_off', 'dance']);
+  const plan = replyCommands(r);
+  assert.deepEqual(plan.map((s) => s.cmd).slice(-1), [{ t: 'poweroff' }]);
+  assert.ok(!plan.some((s) => s.cmd.t === 'trick'), 'nothing runs after power off');
+  assert.match(systemPrompt('pt-BR'), /power_off/);
+});

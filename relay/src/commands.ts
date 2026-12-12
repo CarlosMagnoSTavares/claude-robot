@@ -19,7 +19,7 @@ export type RobotEvent = (typeof EVENTS)[number];
 
 export type Cmd =
   | { t: 'move'; dir: (typeof MOVE_DIRS)[number]; ms: number; speed: number }
-  | { t: 'stop' | 'status' | 'attn_clear' | 'wifi_list' | 'reboot' }
+  | { t: 'stop' | 'status' | 'attn_clear' | 'wifi_list' | 'reboot' | 'poweroff' }
   | { t: 'face'; expr: Expr; secs: number }
   | { t: 'look'; dir: Look }
   | { t: 'msg'; lines: string[]; big: boolean; secs: number }
@@ -138,6 +138,7 @@ export function validateCmd(input: unknown): Validated {
     case 'attn_clear':
     case 'wifi_list':
     case 'reboot':
+    case 'poweroff':
       return good({ t: o.t });
     case 'face':
       if (!oneOf(EXPRS, o.expr)) return bad(`expr must be one of ${EXPRS.join(', ')}`);

@@ -1,10 +1,12 @@
 #include "motors.h"
 #include "config.h"
+#include <driver/gpio.h>
 
 static const uint8_t PINS[4] = {PIN_L_FWD, PIN_L_BACK, PIN_R_FWD, PIN_R_BACK};
 
 void motorsInit() {
   for (uint8_t p : PINS) {
+    gpio_hold_dis((gpio_num_t)p);  // released after a deep sleep by motorsPark()
     pinMode(p, OUTPUT);
     digitalWrite(p, LOW);
     ledcAttach(p, PWM_FREQ, PWM_RES);
@@ -26,3 +28,13 @@ void motorsDrive(int8_t left, int8_t right) {
 }
 
 void motorsStop() { motorsDrive(0, 0); }
+
+void motorsPark() {
+  for (uint8_t p : PINS) {
+    ledcDetach(p);
+    pinMode(p, OUTPUT);
+    digitalWrite(p, LOW);
+    gpio_hold_en((gpio_num_t)p);
+  }
+  gpio_deep_sleep_hold_en();
+}

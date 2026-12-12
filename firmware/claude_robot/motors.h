@@ -5,3 +5,4 @@
 void motorsInit();
 void motorsDrive(int8_t left, int8_t right);
 void motorsStop();
+void motorsPark();  // wheels held off through deep sleep (pins would float and spin a motor)

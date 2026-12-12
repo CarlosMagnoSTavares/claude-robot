@@ -16,7 +16,7 @@ const LEVELS = { level_quiet: 'quiet', level_normal: 'normal', level_party: 'par
 
 /** Everything the model may ask the robot to do. Moves also take seconds: "forward 2". */
 export const ACTIONS = [...Object.keys(TRICK_MS), ...Object.keys(MOVES), ...Object.keys(LOOKS),
-  'stop', ...Object.keys(LEVELS)];
+  'stop', ...Object.keys(LEVELS), 'power_off'];
 
 const MOVE_SPEED = 70;
 const MOVE_DEFAULT_MS = { f: 1000, b: 1000, l: 500, r: 500 };
@@ -68,6 +68,8 @@ export function systemPrompt(lang, memory = '') {
     '- stop: stop the wheels',
     `- mood level: ${Object.keys(LEVELS).join(', ')} (how much you fidget on your own)`,
     '- screen: write a short text on your screen (put it in "screen")',
+    '- power_off: turn yourself off for real (the human turns you back on with your switch).',
+    '  Only when the human clearly asks you to turn off or shut down; it must be your last action.',
     '',
     'When the human asks you to do something your body can do (dance, walk, go forward, turn,',
     'spin, look somewhere, stop, nap, write on the screen, change your mood level...),',
@@ -159,6 +161,7 @@ function actionStep(action) {
   if (LOOKS[name]) return { cmd: { t: 'look', dir: LOOKS[name] }, waitMs: 900 };
   if (LEVELS[name]) return { cmd: { t: 'level', level: LEVELS[name] }, waitMs: 100 };
   if (name === 'stop') return { cmd: { t: 'stop' }, waitMs: 100 };
+  if (name === 'power_off') return { cmd: { t: 'poweroff' }, waitMs: 0 };
   return null;
 }
 
@@ -169,10 +172,14 @@ export function replyCommands(reply) {
     steps.push({ cmd: { t: 'face', expr: reply.face, secs: FACE_SECS }, waitMs: 0 });
   }
   if (reply.screen) steps.push({ cmd: { t: 'msg', text: reply.screen, secs: SCREEN_SECS }, waitMs: 0 });
+  // Powering off skips the wheels (no time to finish) and always goes last.
+  const off = reply.actions?.includes('power_off');
   for (const a of reply.actions ?? []) {
-    const step = actionStep(a);
-    if (step) steps.push(step);
+    const step = a === 'power_off' ? null : actionStep(a);
+    if (!step || (off && (step.cmd.t === 'trick' || step.cmd.t === 'move'))) continue;
+    steps.push(step);
   }
+  if (off) steps.push(actionStep('power_off'));
   return steps;
 }
 

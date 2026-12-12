@@ -179,6 +179,12 @@ void faceSetSleep(bool on) {
 }
 
 bool faceSleeping() { return sleeping; }
+
+void faceOff() {
+  oled.clearDisplay();
+  oled.display();
+  oled.ssd1306_command(SSD1306_DISPLAYOFF);
+}
 void faceSetProgress(int8_t pct) { progressPct = pct; }
 void faceShowFood(uint32_t ms) { foodUntil = millis() + ms; }
 
