@@ -77,7 +77,7 @@ test('maps every kind of action to a relay command', () => {
 
 test('waits for each motion to finish before the next one', () => {
   const plan = replyCommands({ face: 'neutral', screen: '', actions: ['dance', 'forward 2', 'nod'] });
-  assert.ok(plan[0].waitMs >= 1400, 'dance lasts ~1.5 s');
+  assert.ok(plan[0].waitMs >= 2900, 'dance lasts ~3 s (the routine twice)');
   assert.ok(plan[1].waitMs >= 2000, 'move lasts its duration');
   const right = replyCommands({ face: 'neutral', screen: '', actions: ['right 2'] })[0];
   assert.ok(right.waitMs >= 2600, 'right turns last 1.3x longer on the robot (RIGHT_TURN_SCALE)');
@@ -92,10 +92,11 @@ test('everything offered to the model is accepted by the relay', () => {
   for (const f of FACES) assert.ok(RELAY_EXPRS.includes(f), f);
   for (const a of ACTIONS) {
     const plan = replyCommands({ face: 'neutral', screen: '', actions: [a] });
-    assert.equal(plan.length, 1, a);
-    const { cmd } = plan[0];
-    if (cmd.t === 'trick') assert.ok(RELAY_TRICKS.includes(cmd.name), a);
-    if (cmd.t === 'look') assert.ok(RELAY_LOOKS.includes(cmd.dir), a);
+    if (a !== 'hot_potato') assert.equal(plan.length, 1, a); // the only multi-step game
+    for (const { cmd } of plan) {
+      if (cmd.t === 'trick') assert.ok(RELAY_TRICKS.includes(cmd.name), a);
+      if (cmd.t === 'look') assert.ok(RELAY_LOOKS.includes(cmd.dir), a);
+    }
   }
 });
 
@@ -187,4 +188,38 @@ test('power_off turns the robot off, always as the last step', () => {
   assert.deepEqual(plan.map((s) => s.cmd).slice(-1), [{ t: 'poweroff' }]);
   assert.ok(!plan.some((s) => s.cmd.t === 'trick'), 'nothing runs after power off');
   assert.match(systemPrompt('pt-BR'), /power_off/);
+});
+
+test('pomodoro actions start and stop the robot timer', () => {
+  const r = parseReply('{"say":"bora","face":"happy","actions":["pomodoro","pomodoro_stop"]}');
+  assert.deepEqual(replyCommands(r).map((s) => s.cmd), [{ t: 'face', expr: 'happy', secs: 6 }, { t: 'pomo' }, { t: 'pomo_stop' }]);
+});
+
+test('rock-paper-scissors: the phone draws her move fairly and adds the result', async () => {
+  const { resolveGames } = await import('./voice-core.mjs');
+  const reply = parseReply('{"say":"Jokenpo!","face":"happy","actions":["rps: Rock"]}');
+  assert.deepEqual(reply.actions, ['rps rock']);
+  const lose = resolveGames(reply, 'pt-BR', () => 0.5); // 0.5 -> paper beats rock
+  assert.match(lose.say, /^Jokenpo! Eu tirei papel\. Eu ganhei!$/);
+  assert.equal(lose.screen, 'PAPEL');
+  assert.deepEqual(lose.actions, []);
+  assert.match(resolveGames(reply, 'pt-BR', () => 0).say, /pedra\. Empate!/);
+  assert.match(resolveGames(reply, 'en-US', () => 0.9).say, /I got scissors\. You win!/);
+  assert.equal(resolveGames(parseReply('{"say":"oi","actions":["nod"]}'), 'pt-BR').say, 'oi', 'no game: unchanged');
+});
+
+test('hot potato ticks on the screen without wheels and burns at a random moment', async () => {
+  const { resolveGames } = await import('./voice-core.mjs');
+  const reply = resolveGames(parseReply('{"say":"Passa!","actions":["hot_potato"]}'), 'pt-BR', () => 0);
+  const steps = replyCommands(reply, () => 0);
+  assert.ok(steps.every((s) => s.cmd.t !== 'move' && s.cmd.t !== 'trick'), 'held in hands: no motion');
+  const total = steps.reduce((ms, s) => ms + s.waitMs, 0);
+  assert.ok(total >= 6000 && total <= 16000, `lasts 6-15 s, got ${total}`);
+  assert.deepEqual(steps.at(-1).cmd, { t: 'msg', text: 'QUEIMOU!', secs: 5 });
+  assert.equal(steps.at(-1).say, 'Queimou!');
+});
+
+test('the prompt explains the games and the pomodoro', () => {
+  const p = systemPrompt('pt-BR');
+  for (const w of ['rps', 'hot_potato', 'pomodoro', '20 questions']) assert.match(p, new RegExp(w));
 });

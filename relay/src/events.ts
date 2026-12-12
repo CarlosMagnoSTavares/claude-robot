@@ -1,5 +1,5 @@
 // Claude Code hook events → one robot mood, merged across sessions.
-import type { RobotEvent } from './commands';
+import type { Cmd, RobotEvent } from './commands';
 
 export type State = 'waiting' | 'working' | 'done' | 'idle';
 export type Sessions = Record<string, { state: State; at: number }>;
@@ -9,7 +9,7 @@ export const STALE_MS = 30 * 60 * 1000;
 const PRIORITY: State[] = ['waiting', 'working', 'done', 'idle'];
 const ASKS_USER = new Set(['permission_prompt', 'elicitation_dialog']);
 
-export type HookPayload = { hook_event_name?: unknown; notification_type?: unknown };
+export type HookPayload = { hook_event_name?: unknown; notification_type?: unknown; test?: unknown };
 
 export function mapHook(p: HookPayload): Mapped {
   switch (p.hook_event_name) {
@@ -64,4 +64,19 @@ export function applyHook(
     send.push(after);
   }
   return { sessions: next, send };
+}
+
+/** The hook saw a test command start or finish (it sends only start/pass/fail, never output). */
+export function testReaction(test: unknown, level: unknown): Cmd[] {
+  const still = level === 'quiet';
+  switch (test) {
+    case 'start':
+      return [{ t: 'face', expr: 'curious', secs: 90 }]; // watching, fingers crossed
+    case 'pass':
+      return still ? [{ t: 'face', expr: 'happy', secs: 6 }] : [{ t: 'face', expr: 'happy', secs: 6 }, { t: 'trick', name: 'nod' }];
+    case 'fail':
+      return still ? [{ t: 'face', expr: 'angry', secs: 8 }] : [{ t: 'face', expr: 'angry', secs: 8 }, { t: 'trick', name: 'shake' }];
+    default:
+      return [];
+  }
 }

@@ -8,5 +8,6 @@
   // "routes": [{ "pattern": "robot.example.com", "custom_domain": true }],
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "RobotHub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RobotHub"] }],
+  "triggers": { "crons": ["* * * * *"] }, // calendar reminders
   "observability": { "enabled": true }
 }

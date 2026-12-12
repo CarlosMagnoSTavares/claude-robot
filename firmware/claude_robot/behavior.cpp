@@ -3,6 +3,7 @@
 #include "face.h"
 #include "motion_rules.h"
 #include "motors.h"
+#include "pomo.h"
 #include <Preferences.h>
 
 // ---- Timings (tune with the owner) ----
@@ -39,15 +40,23 @@ struct Step {
 #define S_(d, ms) {d, ms, -1}
 #define SL(d, ms, look) {d, ms, (int8_t)LookDir::look}
 
+// The routine twice: one pass felt too short (the owner always pressed Dance twice).
 static const Step DANCE[] = {S_('l', 170), S_('r', 170), S_('l', 170), S_('r', 170),
+                             S_('f', 240), S_('b', 240), S_('l', 150), S_('r', 150),
+                             S_('l', 170), S_('r', 170), S_('l', 170), S_('r', 170),
                              S_('f', 240), S_('b', 240), S_('l', 150), S_('r', 150)};
-static const Step WIGGLE[] = {S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90)};
+// Three passes (the owner pressed Wiggle three times to make it fun).
+static const Step WIGGLE[] = {S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90),
+                              S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90),
+                              S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90)};
 static const Step PARTY[] = {S_('l', 180), S_('r', 180), S_('l', 180), S_('r', 180), S_('f', 260), S_(0, 90),
                              S_('b', 260), S_(0, 90),    S_('l', 420), S_(0, 120),   S_('r', 420), S_(0, 120),
                              S_('f', 180), S_('b', 180), S_('f', 180), S_('b', 180), S_('l', 150), S_('r', 150),
                              S_(0, 120)};
 // ~500 deg/s at 80%: three 480 ms bursts = two full turns, ending where it started.
-static const Step SPIN[] = {S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80), S_('l', 480)};
+// Played twice (four turns): the owner pressed Spin twice to make it fun.
+static const Step SPIN[] = {S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80),
+                            S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80), S_('l', 480)};
 static const Step SPIN_SMALL[] = {S_('l', 300), S_(0, 150), S_('r', 300)};
 static const Step NOD[] = {SL('f', 120, South), SL('b', 120, North), SL('f', 120, South), SL('b', 120, Center)};
 static const Step SHAKE[] = {SL('l', 100, West), SL('r', 100, East), SL('l', 100, West), SL('r', 100, Center)};
@@ -90,6 +99,8 @@ static struct {
 } seq;
 
 static Step singleMove[2];  // [optional look-ahead pause, the move]
+// Back without the broken backward channel (config.h BACK_VIA_TURNS), at TRICK_SPEED.
+static Step backMove[5] = {{'l', HALF_TURN_MS, -1}, {0, 150, -1}, {'f', 0, -1}, {0, 150, -1}, {'l', HALF_TURN_MS, -1}};
 
 static void driveDir(char dir, uint8_t speed) {
   const int8_t s = (int8_t)speed;
@@ -165,6 +176,8 @@ const char* levelName(Level l) {
 // The routine's mode, unless someone is interacting (commands, attention, held).
 static RoutineMode style() {
   if (attn.active || pickedUp || millis() - lastActivity < OVERRIDE_MS) return RoutineMode::Unknown;
+  const PomoPhase pomo = pomoNow().phase;
+  if (pomo != PomoPhase::Off) return pomo == PomoPhase::Focus ? RoutineMode::Focus : RoutineMode::Break;
   return routine;
 }
 
@@ -248,6 +261,11 @@ bool behaviorMove(char dir, uint16_t ms, uint8_t speed) {
     faceLook(toScreenRight ? LookDir::East : LookDir::West, ms + 750);
   } else {
     faceSetExpr(dir == 'f' ? Expr::Surprised : Expr::Angry, ms + 500);
+  }
+  if (dir == 'b' && BACK_VIA_TURNS) {
+    backMove[2].ms = ms;
+    seqStart(backMove, LEN(backMove), TRICK_SPEED);
+    return true;
   }
   singleMove[n++] = {dir, ms, -1};
   seqStart(singleMove, n, speed);
@@ -445,7 +463,9 @@ static void routineVisuals() {
   const bool sleep = s == RoutineMode::Sleep;
   if (sleep != faceSleeping()) faceSetSleep(sleep);
   faceSetDim(s == RoutineMode::Weekend);
-  faceSetProgress(s == RoutineMode::Focus ? focusPct : -1);
+  const PomoAt pomo = pomoNow();
+  if (pomo.phase == PomoPhase::Focus) faceSetProgress(pomo.pct);  // even while someone is driving
+  else faceSetProgress(s == RoutineMode::Focus ? focusPct : -1);
 }
 
 // ---- Picked up (MPU-6050, see imu.cpp) ----
@@ -489,6 +509,59 @@ void behaviorPickup(PickupEvent e) {
 }
 
 bool behaviorPickedUp() { return pickedUp; }
+
+// ---- Presence (Bluetooth, presence.cpp) ----
+static void wakeEyes() {
+  napUntil = 0;
+  eyesClosed = false;
+}
+
+void behaviorPresence(PresenceEvent e, bool missedYou) {
+  if (pickedUp || attn.active || routine == RoutineMode::Sleep) return;
+  switch (e) {
+    case PresenceEvent::Arrived:
+      wakeEyes();
+      faceSetBase(Expr::Neutral);
+      faceSetExpr(missedYou ? Expr::Love : Expr::Happy, 4000);
+      faceSetCaption(TXT_HELLO, 3);
+      if (level != Level::Quiet && !seq.active) runTrick(missedYou ? "dance" : "wiggle", IDLE_SPEED);
+      break;
+    case PresenceEvent::Left:
+      if (seq.active) return;
+      faceSetExpr(Expr::Sleepy, 0);
+      faceClose();
+      eyesClosed = true;  // napping until someone comes back or sends a command
+      break;
+    case PresenceEvent::Missed:
+      wakeEyes();
+      faceSetBase(Expr::Sad);
+      faceSetExpr(Expr::Sad, 0);
+      faceSetCaption(TXT_MISSED, 5);
+      break;
+    default: break;
+  }
+}
+
+// ---- Pomodoro (pomo.cpp) ----
+void behaviorPomo(PomoPhase from, PomoPhase to) {
+  if (to == PomoPhase::Break) {
+    behaviorAttention(TXT_STAND_UP);  // asks again every 20 s until the break ends
+    return;
+  }
+  behaviorAttentionClear();
+  if (to == PomoPhase::Focus) {
+    faceSetCaption(TXT_FOCUS, 3);
+    faceSetExpr(Expr::Happy, 2000);
+    if (from == PomoPhase::Break && canMove()) seqStart(NOD_SMALL, LEN(NOD_SMALL), ROUTINE_SPEED);
+    return;
+  }
+  if (from == PomoPhase::Break) {  // finished every cycle (pomoStop reports Off -> Off)
+    const char* line[] = {TXT_POMO_DONE};
+    faceShowMessage(line, 1, false, 5);
+    faceSetExpr(Expr::Love, 4000);
+    if (level != Level::Quiet && !seq.active) runTrick("nod", TRICK_SPEED);
+  }
+}
 
 static void pickupUpdate() {
   if (!pickedUp) return;

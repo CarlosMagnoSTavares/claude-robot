@@ -1,14 +1,21 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { Cmd, Level } from './commands';
+import { toAscii, validateCmd, type Cmd, type Level } from './commands';
+import { checkCalendarUrl, dueReminders, isCalendarHost, upcoming, type Occurrence } from './calendar';
 import { idleDelayMs, isLegacy, legacyPlan, pickIdle, type Plan } from './compat';
 import type { Env } from './env';
-import { applyHook, mapHook, type HookPayload, type Sessions } from './events';
+import { applyHook, mapHook, testReaction, type HookPayload, type Sessions } from './events';
 
 export type Reply = { ok: boolean; error?: string; [k: string]: unknown };
 
 const ACK_TIMEOUT_MS = 3000;
 const ROBOT_TAG = 'robot';
 const IDLE_AFTER_CMD_MS = 60_000; // relay fidgets never interrupt someone driving the robot
+const CAL_REFRESH_MS = 15 * 60_000;
+const CAL_HORIZON_MS = 36 * 3_600_000;
+const CAL_MAX_BYTES = 3_000_000;
+const CAL_SENT_KEEP = 50;
+
+type CalCache = { at: number; events: Occurrence[]; error?: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -29,6 +36,11 @@ export class RobotHub extends DurableObject<Env> {
     if (pathname === '/robot') return this.acceptRobot();
     if (pathname === '/send') return Response.json(await this.command((await req.json()) as Cmd));
     if (pathname === '/status') return Response.json(await this.status());
+    if (pathname === '/calendar') return Response.json(...(await this.calendarApi(req)));
+    if (pathname === '/tick') {
+      await this.calendarTick();
+      return new Response(null, { status: 204 });
+    }
     if (pathname === '/event') {
       await this.hookEvent((await req.json()) as HookPayload & { session_id?: unknown });
       return new Response(null, { status: 204 });
@@ -137,6 +149,7 @@ export class RobotHub extends DurableObject<Env> {
   }
 
   private async hookEvent(p: HookPayload & { session_id?: unknown }): Promise<void> {
+    for (const cmd of testReaction(p.test, (await this.cachedStatus()).level)) await this.send(cmd);
     const mapped = mapHook(p);
     const sessionId = typeof p.session_id === 'string' ? p.session_id.slice(0, 100) : '';
     if (!mapped || !sessionId) return;
@@ -144,6 +157,69 @@ export class RobotHub extends DurableObject<Env> {
     const { sessions: next, send } = applyHook(sessions, sessionId, mapped, Date.now());
     await this.ctx.storage.put('sessions', next);
     for (const e of send) await this.send({ t: 'event', e });
+  }
+
+  // ---- Calendar reminders (cron calls /tick every minute) ----
+
+  private async calendarApi(req: Request): Promise<[Record<string, unknown>, ResponseInit?]> {
+    if (req.method === 'DELETE') {
+      await this.ctx.storage.delete(['calUrl', 'calCache', 'calSent']);
+      return [{ ok: true, set: false }];
+    }
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => null)) as { url?: unknown } | null;
+      const url = typeof body?.url === 'string' ? body.url.trim() : '';
+      if (!checkCalendarUrl(url)) {
+        return [{ ok: false, error: 'use the https ICS link from Outlook or Google Calendar' }, { status: 400 }];
+      }
+      await this.ctx.storage.put('calUrl', url);
+      await this.ctx.storage.delete('calCache');
+      await this.calendarTick();
+    }
+    const set = !!(await this.ctx.storage.get<string>('calUrl'));
+    const cache = await this.ctx.storage.get<CalCache>('calCache');
+    const next = cache?.events.find((e) => e.start > Date.now());
+    return [{ ok: !cache?.error, set, ...(cache?.error ? { error: cache.error } : {}), next: next ?? null }];
+  }
+
+  private async fetchCalendar(url: string): Promise<CalCache> {
+    try {
+      const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+      if (!isCalendarHost(res.url || url)) return { at: Date.now(), events: [], error: 'calendar link redirected elsewhere' };
+      if (!res.ok) return { at: Date.now(), events: [], error: `calendar answered ${res.status}` };
+      const text = await res.text();
+      if (text.length > CAL_MAX_BYTES || !text.includes('BEGIN:VCALENDAR')) {
+        return { at: Date.now(), events: [], error: 'not an ICS calendar' };
+      }
+      const now = Date.now();
+      return { at: now, events: upcoming(text, now - 5 * 60_000, CAL_HORIZON_MS) };
+    } catch {
+      return { at: Date.now(), events: [], error: 'could not reach the calendar' };
+    }
+  }
+
+  async calendarTick(): Promise<void> {
+    const url = await this.ctx.storage.get<string>('calUrl');
+    if (!url) return;
+    let cache = await this.ctx.storage.get<CalCache>('calCache');
+    if (!cache || Date.now() - cache.at > CAL_REFRESH_MS) {
+      cache = await this.fetchCalendar(url);
+      await this.ctx.storage.put('calCache', cache);
+    }
+    if (!this.robotSocket()) return;
+    const sent = (await this.ctx.storage.get<string[]>('calSent')) ?? [];
+    const due = dueReminders(cache.events, Date.now(), sent);
+    if (!due.length) return;
+    for (const r of due) {
+      if (r.kind === 'soon') {
+        await this.send({ t: 'attn', text: toAscii(`Reuniao: ${r.title}`).slice(0, 21) });
+      } else {
+        await this.send({ t: 'attn_clear' });
+        const v = validateCmd({ t: 'msg', text: `Agora: ${r.title}`, secs: 10 });
+        if (v.ok) await this.send(v.cmd);
+      }
+    }
+    await this.ctx.storage.put('calSent', [...sent, ...due.map((r) => r.key)].slice(-CAL_SENT_KEEP));
   }
 
   async status(): Promise<Record<string, unknown>> {

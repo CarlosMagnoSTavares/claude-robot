@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 #include "pickup_rules.h"
+#include "pomo_rules.h"
+#include "presence_rules.h"
 #include "routine_rules.h"
 
 enum class Level : uint8_t { Quiet, Normal, Party };
@@ -27,3 +29,5 @@ void behaviorNoteActivity();  // any command except status
 void behaviorSetRoutine(RoutineMode m, int8_t focusPct);  // routine.cpp, once a second
 void behaviorPickup(PickupEvent e);                         // imu.cpp
 bool behaviorPickedUp();
+void behaviorPresence(PresenceEvent e, bool missedYou);  // presence.cpp
+void behaviorPomo(PomoPhase from, PomoPhase to);         // pomo.cpp

@@ -2,7 +2,7 @@
 // free model -> robot face/trick via /api/cmd + robot-voice speech on the phone.
 // The OpenRouter key stays in this browser and is sent only to openrouter.ai.
 import {
-  compactMessages, freeModels, parseReply, pickVoice, planCompact, replyCommands, stepWaitMs, systemPrompt,
+  compactMessages, freeModels, parseReply, pickVoice, planCompact, replyCommands, resolveGames, stepWaitMs, systemPrompt,
 } from './voice-core.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -208,8 +208,9 @@ async function callModel(messages, maxTokens) {
 let sequence = 0;
 async function perform(steps) {
   const mine = ++sequence;
-  for (const { cmd, waitMs } of steps) {
+  for (const { cmd, waitMs, say } of steps) {
     if (mine !== sequence) return;
+    if (say) speak(say);
     const res = await robot(cmd);
     const reply = res && res.ok ? await res.json().catch(() => null) : null;
     const wait = stepWaitMs(waitMs, reply);
@@ -224,7 +225,7 @@ async function handle(text, isEvent = false) {
   setState('Thinking...');
   robot({ t: 'event', e: 'working' });
   try {
-    const reply = parseReply(await askModel(text));
+    const reply = resolveGames(parseReply(await askModel(text)), lang);
     history.push({ role: 'user', content: text }, { role: 'assistant', content: JSON.stringify(reply) });
     saveMemory();
     compactMemory();

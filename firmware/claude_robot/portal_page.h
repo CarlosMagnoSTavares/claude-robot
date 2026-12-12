@@ -59,6 +59,32 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
   </section>
 
   <section class="card">
+    <h2>Pomodoro</h2>
+    <div class="grid two">
+      <button class="primary" data-cmd='{"t":"pomo","focus":25,"brk":5,"cycles":4}'>Start 25 + 5</button>
+      <button data-cmd='{"t":"pomo_stop"}'>Stop</button>
+    </div>
+    <p class="hint">A bar fills her screen while you focus; at the break she asks you to stand up. Four rounds.</p>
+  </section>
+
+  <section id="calendarCard" class="card hidden">
+    <h2>Calendar</h2>
+    <p class="hint">Paste your calendar's private ICS link (Outlook: Settings &gt; Calendar &gt; Shared calendars &gt; Publish a calendar &gt; ICS; Google: Settings &gt; your calendar &gt; Secret address in iCal format). She asks for your attention 2 minutes before each meeting. The link stays on the relay and is never shown again.</p>
+    <input id="calUrl" type="password" autocomplete="off" placeholder="https://outlook.office365.com/.../calendar.ics">
+    <div class="grid two">
+      <button id="calSave" class="primary">Save calendar</button>
+      <button id="calRemove">Remove</button>
+    </div>
+    <p id="calState" class="hint"></p>
+  </section>
+
+  <section id="eyesCard" class="card hidden">
+    <h2>Eyes follow me</h2>
+    <p class="hint">Open on the PC with a webcam: her eyes follow your face. The video never leaves that browser.</p>
+    <a class="button" href="/eyes" target="_blank" rel="noopener noreferrer">Open webcam tracking</a>
+  </section>
+
+  <section class="card">
     <h2>Faces</h2>
     <div class="grid" id="faces"></div>
   </section>
@@ -159,6 +185,8 @@ details summary{color:#aaa;font-size:.85rem;margin-top:10px;cursor:pointer}
 .voice-line.evt{color:#aaa;font-style:italic}
 #voiceCard a{color:#d97757}
 button.small{margin-top:8px;padding:6px 10px;font-size:.8rem;background:transparent;color:#888}
+a.button{display:block;text-align:center;padding:12px;border-radius:10px;background:#2a2a2a;color:#eee;text-decoration:none;margin-top:8px}
+.eyes-video{width:100%;border-radius:10px;background:#000;transform:scaleX(-1);margin:8px 0}
 )~~~";
 static const char PAGE_JS[] PROGMEM = R"~~~('use strict';
 (() => {
@@ -353,7 +381,10 @@ static const char PAGE_JS[] PROGMEM = R"~~~('use strict';
     el.className = 'status on';
     const where = st.ssid ? `online · ${st.ssid} · ${st.rssi} dBm` : 'online · hotspot';
     const when = st.time ? ` · ${st.time} ${st.routine}` : '';
-    el.textContent = where + when + (st.held ? ' · picked up!' : '');
+    const mins = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const pomo = st.pomo ? ` · ${st.pomo} ${mins(st.pomo_left || 0)}` : '';
+    const here = st.here === undefined ? '' : st.here ? ' · you are here' : ' · nobody near';
+    el.textContent = where + when + pomo + here + (st.held ? ' · picked up!' : '');
     for (const b of $('levels').children) b.classList.toggle('active', b.dataset.value === st.level);
   }
   let refreshTimer = 0;
@@ -371,6 +402,7 @@ static const char PAGE_JS[] PROGMEM = R"~~~('use strict';
     refresh();
     loadNets();
     showConnect();
+    showOnlineCards();
   });
 
   // One-line Claude Code setup. Same quoting works in PowerShell, cmd and bash:
@@ -393,11 +425,48 @@ static const char PAGE_JS[] PROGMEM = R"~~~('use strict';
       () => { window.getSelection().selectAllChildren($('connect-cmd')); });
   });
 
+  // ---- Calendar (online page only). The link is a secret: sent once, never shown again. ----
+  async function calendarApi(method, body) {
+    try {
+      const res = await fetch('/api/calendar', {
+        method, headers: headers(), body: body ? JSON.stringify(body) : undefined,
+      });
+      return await res.json();
+    } catch (e) {
+      return null;
+    }
+  }
+  function showCalendar(data) {
+    const el = $('calState');
+    if (!data) { el.textContent = 'no connection'; return; }
+    if (!data.set) { el.textContent = data.error || 'No calendar yet.'; return; }
+    if (data.error) { el.textContent = 'Saved, but: ' + data.error; return; }
+    if (!data.next) { el.textContent = 'Saved. Nothing in the next 36 hours.'; return; }
+    const at = new Date(data.next.start).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    el.textContent = 'Next: ' + data.next.title + ' · ' + at;
+  }
+  $('calSave').addEventListener('click', async () => {
+    const url = $('calUrl').value.trim();
+    if (!url) return;
+    $('calState').textContent = 'Checking...';
+    const data = await calendarApi('POST', { url });
+    $('calUrl').value = '';
+    showCalendar(data);
+  });
+  $('calRemove').addEventListener('click', async () => showCalendar(await calendarApi('DELETE')));
+  function showOnlineCards() {
+    if (!RELAY || !localStorage.getItem(TOKEN_KEY)) return;
+    $('calendarCard').classList.remove('hidden');
+    $('eyesCard').classList.remove('hidden');
+    calendarApi('GET').then(showCalendar);
+  }
+
   // Offline the robot has no clock: the phone's time starts its daily routine.
   if (!RELAY) send({ t: 'time', epoch: Math.floor(Date.now() / 1000) }, true);
 
   if (RELAY && !localStorage.getItem(TOKEN_KEY)) showLogin();
   showConnect();
+  showOnlineCards();
   refresh();
   loadNets();
   setInterval(refresh, 3000);

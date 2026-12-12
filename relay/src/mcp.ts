@@ -111,6 +111,25 @@ const TOOLS: Tool[] = [
     toCmd: (a) => ({ t: 'trick', name: a.name }),
   },
   {
+    name: 'pomodoro',
+    description:
+      'Start or stop a pomodoro on the robot: focus with a progress bar on the screen, then she asks the ' +
+      'user to stand up for the break. Defaults: 25 min focus, 5 min break, 4 cycles.',
+    inputSchema: obj(
+      {
+        action: { type: 'string', enum: ['start', 'stop'] },
+        focus_minutes: { type: 'integer', minimum: 1, maximum: 90, default: 25 },
+        break_minutes: { type: 'integer', minimum: 1, maximum: 30, default: 5 },
+        cycles: { type: 'integer', minimum: 1, maximum: 8, default: 4 },
+      },
+      ['action'],
+    ),
+    toCmd: (a) =>
+      a.action === 'stop'
+        ? { t: 'pomo_stop' }
+        : { t: 'pomo', focus: a.focus_minutes, brk: a.break_minutes, cycles: a.cycles },
+  },
+  {
     name: 'set_level',
     description: 'How lively the robot is on its own: quiet (faces only), normal, party.',
     inputSchema: obj({ level: { type: 'string', enum: [...LEVELS] } }, ['level']),

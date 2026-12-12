@@ -56,6 +56,32 @@
   </section>
 
   <section class="card">
+    <h2>Pomodoro</h2>
+    <div class="grid two">
+      <button class="primary" data-cmd='{"t":"pomo","focus":25,"brk":5,"cycles":4}'>Start 25 + 5</button>
+      <button data-cmd='{"t":"pomo_stop"}'>Stop</button>
+    </div>
+    <p class="hint">A bar fills her screen while you focus; at the break she asks you to stand up. Four rounds.</p>
+  </section>
+
+  <section id="calendarCard" class="card hidden">
+    <h2>Calendar</h2>
+    <p class="hint">Paste your calendar's private ICS link (Outlook: Settings &gt; Calendar &gt; Shared calendars &gt; Publish a calendar &gt; ICS; Google: Settings &gt; your calendar &gt; Secret address in iCal format). She asks for your attention 2 minutes before each meeting. The link stays on the relay and is never shown again.</p>
+    <input id="calUrl" type="password" autocomplete="off" placeholder="https://outlook.office365.com/.../calendar.ics">
+    <div class="grid two">
+      <button id="calSave" class="primary">Save calendar</button>
+      <button id="calRemove">Remove</button>
+    </div>
+    <p id="calState" class="hint"></p>
+  </section>
+
+  <section id="eyesCard" class="card hidden">
+    <h2>Eyes follow me</h2>
+    <p class="hint">Open on the PC with a webcam: her eyes follow your face. The video never leaves that browser.</p>
+    <a class="button" href="/eyes" target="_blank" rel="noopener noreferrer">Open webcam tracking</a>
+  </section>
+
+  <section class="card">
     <h2>Faces</h2>
     <div class="grid" id="faces"></div>
   </section>

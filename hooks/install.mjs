@@ -14,8 +14,9 @@ import { fileURLToPath } from 'node:url';
 
 const EMBEDDED_HOOK = null; // replaced with robot-hook.mjs source when served by the relay
 
-const EVENTS = ['UserPromptSubmit', 'PostToolUse', 'PermissionRequest', 'Notification', 'Stop', 'SessionEnd'];
-const TOOL_EVENTS = new Set(['PostToolUse', 'PermissionRequest']);
+const EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PermissionRequest', 'Notification', 'Stop', 'SessionEnd'];
+// PreToolUse only for Bash: it watches for test commands starting.
+const MATCHERS = { PreToolUse: 'Bash', PostToolUse: '*', PermissionRequest: '*' };
 const MARK = 'robot-hook.mjs';
 
 const claudeDir = join(homedir(), '.claude');
@@ -59,7 +60,7 @@ function withRobotHooks(settings) {
   const hooks = { ...clean.hooks };
   for (const ev of EVENTS) {
     const entry = { hooks: [{ type: 'command', command, timeout: 5 }] };
-    if (TOOL_EVENTS.has(ev)) entry.matcher = '*';
+    if (MATCHERS[ev]) entry.matcher = MATCHERS[ev];
     hooks[ev] = [...(hooks[ev] ?? []), entry];
   }
   return { ...clean, hooks };

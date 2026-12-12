@@ -110,3 +110,27 @@ describe('robot on firmware without turn calibration', () => {
     robot.ws.close(1000);
   });
 });
+
+describe('calendar API', () => {
+  const api = (method: string, body?: unknown) =>
+    SELF.fetch('https://robot.test/api/calendar', {
+      method,
+      headers: { Authorization: USER, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  it('needs the user token', async () => {
+    expect((await SELF.fetch('https://robot.test/api/calendar')).status).toBe(401);
+  });
+
+  it('rejects links that are not Outlook or Google calendars, and never echoes the link', async () => {
+    const r = await api('POST', { url: 'https://evil.com/cal.ics' });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(await r.json())).not.toContain('evil');
+    expect(await (await api('GET')).json()).toMatchObject({ ok: true, set: false });
+  });
+
+  it('forgets the link on DELETE', async () => {
+    expect(await (await api('DELETE')).json()).toEqual({ ok: true, set: false });
+  });
+});

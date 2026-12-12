@@ -222,6 +222,17 @@ node hooks/install.mjs --url https://robot.example.com --token <USER_TOKEN>
 - No topo da página aparece a hora e o modo (ex.: `14:32 focus`).
 - Se as rodinhas só chiarem sem mexer, aumente `ROUTINE_SPEED` em `config.h`.
 
+## 6b2. Extras: presença, pomodoro, agenda, olhos e jogos
+
+- **Ela percebe quando você chega:** pelo Bluetooth, sem nada a configurar. Chegou alguém com celular perto: "Oi!" e um balancinho. Ninguém perto por 5 min: ela cochila. Sumiu por 3 h: cara triste, "Cade voce?". De noite ela ignora.
+- **Pomodoro:** card **Pomodoro** na página, ou peça no modo voz ("começa um pomodoro"). 25 min de foco com barra na tela, 5 min de pausa em que ela pede pra você levantar, 4 rodadas.
+- **Agenda:** no card **Calendar**, cole o link ICS privado (Outlook: Configurações > Calendário > Calendários compartilhados > Publicar > ICS). Ela chama sua atenção 2 min antes de cada reunião.
+- **Olhos te seguem:** no card **Eyes follow me**, abra no PC com webcam e toque **Start**. Se ela olhar pro lado errado, marque "Swap left and right". O vídeo não sai do navegador.
+- **Testes:** quando o Claude roda testes, ela fica curiosa; passou, ela acena; falhou, ela fica brava. O comando e a saída nunca saem do seu PC.
+- **Jogos no modo voz:** "vamos jogar jokenpô" (a jogada dela é sorteada no celular, sem roubo), "batata quente" (passem ela de mão em mão até queimar) e "20 perguntas".
+- **Ré:** a roda direita desta Aurora não gira pra trás; ao pedir ré ela dá meia-volta, anda e dá meia-volta de novo.
+- **Brincadeiras mais longas:** dança 2×, balancinho 3× e giro 2× por toque.
+
 ## 6c. Quando alguém pega ela (precisa do sensor MPU-6050)
 
 Com um módulo **MPU-6050 (GY-521)** ligado nos mesmos 4 fios da tela (VCC no 3.3V, GND, SDA no pino 8, SCL no 9):

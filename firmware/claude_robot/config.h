@@ -32,6 +32,11 @@ constexpr uint8_t SPEED_DEFAULT = 80;
 // which makes short pulses unpredictable: keep self-initiated moves at 70%.
 constexpr float RIGHT_TURN_SCALE = 1.30f;
 
+// This robot's right wheel cannot spin backward (dead driver channel, 2026-12): a
+// requested back move becomes half a turn left, forward, half a turn left. Set false
+// once the driver is fixed.
+constexpr bool BACK_VIA_TURNS = true;
+
 // Eyes look toward where the robot turns, as seen by a person facing it
 // (robot's right = viewer's left). Set false to mirror.
 constexpr bool LOOK_FROM_VIEWER = true;
@@ -57,4 +62,8 @@ constexpr const char* TXT_BREAK = "Pausa!";
 constexpr const char* TXT_FOCUS = "Foco";
 constexpr const char* TXT_LUNCH = "Almoco!";
 constexpr const char* TXT_GOODNIGHT = "Boa noite";
+constexpr const char* TXT_HELLO = "Oi!";
+constexpr const char* TXT_MISSED = "Cade voce?";
+constexpr const char* TXT_STAND_UP = "Levanta! Pausa";
+constexpr const char* TXT_POMO_DONE = "Pomodoro feito!";
 constexpr const char* TXT_FOOD[] = {"Fome...", "Nham nham", "Comida?", "Sobremesa?", "Hmm, pizza"};

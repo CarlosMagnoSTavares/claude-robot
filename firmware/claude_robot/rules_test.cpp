@@ -1,6 +1,9 @@
 // Compile-time tests for the pure rules (there is no host compiler for firmware unit
 // tests): if a rule breaks, the firmware build fails here.
+#include "motion_rules.h"
 #include "pickup_rules.h"
+#include "pomo_rules.h"
+#include "presence_rules.h"
 #include "routine_rules.h"
 
 // ---- Routine: tm_wday (0 = Sunday), minutes since midnight ----
@@ -120,3 +123,34 @@ static_assert(stepMs('r', 100, 1.30f) == 130);
 static_assert(stepMs('r', 3000, 1.30f) == 3900);
 static_assert(stepMs('r', 60000, 1.30f) == 65535, "clamped to the step's 16-bit range");
 static_assert(stepMs(0, 500, 1.30f) == 500, "pauses are not scaled");
+
+// ---- Backing up by turning: two half turns = one full turn, back where it faced ----
+static_assert(4 * HALF_TURN_MS == 3 * 480, "half turn matches SPIN (3 bursts = 2 turns)");
+
+// ---- Presence ----
+constexpr PresenceState AWAY{false, false, 0, 1};
+constexpr uint32_t MIN_ = 60UL * 1000;
+static_assert(presenceStep(AWAY, 1, 10).event == PresenceEvent::Arrived);
+static_assert(presenceStep(presenceStep(AWAY, 1, 10).state, 2, 20).event == PresenceEvent::None);
+constexpr PresenceState HERE = presenceStep(AWAY, 1, 1000).state;
+static_assert(presenceStep(HERE, 0, 1000 + 4 * MIN_).event == PresenceEvent::None, "short gaps are fine");
+static_assert(presenceStep(HERE, 0, 1000 + 5 * MIN_).event == PresenceEvent::Left);
+constexpr PresenceState GONE = presenceStep(HERE, 0, 1000 + 5 * MIN_).state;
+static_assert(presenceStep(GONE, 0, 1000 + 60 * MIN_).event == PresenceEvent::None);
+static_assert(presenceStep(GONE, 0, 1000 + 185 * MIN_).event == PresenceEvent::Missed);
+constexpr PresenceState LONELY = presenceStep(GONE, 0, 1000 + 185 * MIN_).state;
+static_assert(presenceStep(LONELY, 0, 1000 + 300 * MIN_).event == PresenceEvent::None, "misses you once");
+static_assert(presenceStep(LONELY, 1, 1000 + 300 * MIN_).event == PresenceEvent::Arrived);
+static_assert(presenceStep(LONELY, 1, 1000 + 300 * MIN_).state.missed, "greeting knows she missed you");
+static_assert(presenceStep(AWAY, 0, 1000 + 500 * MIN_).event == PresenceEvent::Missed);
+static_assert(!presenceFixture(0, 119 * MIN_) && presenceFixture(0, 120 * MIN_));
+
+// ---- Pomodoro: 25 + 5, 4 cycles ----
+static_assert(pomoAt(0, 25, 5, 4).phase == PomoPhase::Focus);
+static_assert(pomoAt(0, 25, 5, 4).leftS == 1500 && pomoAt(0, 25, 5, 4).pct == 0);
+static_assert(pomoAt(750, 25, 5, 4).pct == 50);
+static_assert(pomoAt(1500, 25, 5, 4).phase == PomoPhase::Break && pomoAt(1500, 25, 5, 4).leftS == 300);
+static_assert(pomoAt(1800, 25, 5, 4).phase == PomoPhase::Focus && pomoAt(1800, 25, 5, 4).cycle == 2);
+static_assert(pomoAt(4 * 1800 - 1, 25, 5, 4).phase == PomoPhase::Break);
+static_assert(pomoAt(4 * 1800, 25, 5, 4).phase == PomoPhase::Off, "done after the last break");
+static_assert(pomoAt(10, 0, 5, 4).phase == PomoPhase::Off);

@@ -8,7 +8,9 @@
 #include "motors.h"
 #include "netcfg.h"
 #include "ota.h"
+#include "pomo.h"
 #include "portal.h"
+#include "presence.h"
 #include "relay_client.h"
 #include "routine.h"
 #include <WiFi.h>
@@ -77,6 +79,7 @@ void setup() {
   imuInit();
   routineInit();
   behaviorInit();
+  presenceInit();
   netInit();
   for (uint8_t i = 0; i < netCount(); i++) Serial.printf("[wifi] saved: %s\n", netSsid(i));
   faceSetCaption("Wi-Fi...", 0);
@@ -91,6 +94,8 @@ void loop() {
   otaLoop();
   imuUpdate();
   routineUpdate();
+  presenceUpdate();
+  pomoUpdate();
   behaviorUpdate();
   faceUpdate();
   commandsLoop();

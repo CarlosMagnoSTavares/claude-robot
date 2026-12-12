@@ -1,6 +1,8 @@
 #include "commands.h"
 #include "behavior.h"
 #include "motors.h"
+#include "pomo.h"
+#include "presence.h"
 #include "config.h"
 #include "face.h"
 #include "imu.h"
@@ -71,6 +73,14 @@ static void fillStatus(JsonObject out) {
   out["routine"] = routineModeName(routineCurrent());
   out["held"] = behaviorPickedUp();
   out["imu"] = imuPresent();
+  out["here"] = presenceHere();
+  out["near"] = presenceNear();
+  const PomoAt pomo = pomoNow();
+  out["pomo"] = pomo.phase == PomoPhase::Focus ? "focus" : pomo.phase == PomoPhase::Break ? "break" : "";
+  if (pomo.phase != PomoPhase::Off) {
+    out["pomo_left"] = pomo.leftS;
+    out["pomo_cycle"] = pomo.cycle;
+  }
   JsonArray nets = out["nets"].to<JsonArray>();
   for (uint8_t i = 0; i < netCount(); i++) nets.add(netSsid(i));
 }
@@ -140,6 +150,15 @@ bool commandHandle(JsonObjectConst in, JsonObject out) {
   if (strcmp(t, "wifi_add") == 0) return cmdWifiAdd(in, out);
   if (strcmp(t, "wifi_remove") == 0) {
     return netRemove(in["ssid"] | "") ? ok(out) : fail(out, "not found");
+  }
+  if (strcmp(t, "pomo") == 0) {
+    pomoStart(constrain((int)(in["focus"] | 25), 1, 90), constrain((int)(in["brk"] | 5), 1, 30),
+              constrain((int)(in["cycles"] | 4), 1, 8));
+    return ok(out);
+  }
+  if (strcmp(t, "pomo_stop") == 0) {
+    pomoStop();
+    return ok(out);
   }
   if (strcmp(t, "poweroff") == 0) {
     behaviorStop();

@@ -19,7 +19,8 @@ export type RobotEvent = (typeof EVENTS)[number];
 
 export type Cmd =
   | { t: 'move'; dir: (typeof MOVE_DIRS)[number]; ms: number; speed: number }
-  | { t: 'stop' | 'status' | 'attn_clear' | 'wifi_list' | 'reboot' | 'poweroff' }
+  | { t: 'stop' | 'status' | 'attn_clear' | 'wifi_list' | 'reboot' | 'poweroff' | 'pomo_stop' }
+  | { t: 'pomo'; focus: number; brk: number; cycles: number }
   | { t: 'face'; expr: Expr; secs: number }
   | { t: 'look'; dir: Look }
   | { t: 'msg'; lines: string[]; big: boolean; secs: number }
@@ -139,7 +140,10 @@ export function validateCmd(input: unknown): Validated {
     case 'wifi_list':
     case 'reboot':
     case 'poweroff':
+    case 'pomo_stop':
       return good({ t: o.t });
+    case 'pomo':
+      return good({ t: 'pomo', focus: num(o.focus, 25, 1, 90), brk: num(o.brk, 5, 1, 30), cycles: num(o.cycles, 4, 1, 8) });
     case 'face':
       if (!oneOf(EXPRS, o.expr)) return bad(`expr must be one of ${EXPRS.join(', ')}`);
       return good({ t: 'face', expr: o.expr, secs: num(o.secs, 0, 0, 600) });

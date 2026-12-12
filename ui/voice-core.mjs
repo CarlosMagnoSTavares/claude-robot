@@ -6,7 +6,7 @@ export const FACES = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'curious'
   'confused', 'love', 'tired', 'sleepy', 'question'];
 
 const TRICK_MS = { // how long each firmware trick keeps the robot busy
-  dance: 1460, wiggle: 540, party: 3640, spin: 1720, nod: 480, shake: 400,
+  dance: 2920, wiggle: 1620, party: 3640, spin: 3440, nod: 480, shake: 400,
   look_around: 2400, yawn: 1500, rest: 0,
 };
 const MOVES = { forward: 'f', back: 'b', left: 'l', right: 'r' };
@@ -16,7 +16,8 @@ const LEVELS = { level_quiet: 'quiet', level_normal: 'normal', level_party: 'par
 
 /** Everything the model may ask the robot to do. Moves also take seconds: "forward 2". */
 export const ACTIONS = [...Object.keys(TRICK_MS), ...Object.keys(MOVES), ...Object.keys(LOOKS),
-  'stop', ...Object.keys(LEVELS), 'power_off'];
+  'stop', ...Object.keys(LEVELS), 'pomodoro', 'pomodoro_stop', 'hot_potato', 'power_off'];
+const RPS = ['rock', 'paper', 'scissors'];
 
 const MOVE_SPEED = 70;
 const MOVE_DEFAULT_MS = { f: 1000, b: 1000, l: 500, r: 500 };
@@ -24,6 +25,8 @@ const MOVE_MIN_MS = 300;
 const MOVE_MAX_MS = 3000;
 const TURN_LOOKAHEAD_MS = 250; // firmware glances before turning
 const RIGHT_TURN_SCALE = 1.3; // firmware config.h: right turns run longer to match left ones
+// firmware config.h BACK_VIA_TURNS: backing up = half turn + forward + half turn (2 x 360 ms + 2 x 150 ms)
+const BACK_TURNS_MS = 1020;
 const GAP_MS = 300;
 const MAX_ACTIONS = 6;
 const MAX_SAY = 400;
@@ -68,6 +71,17 @@ export function systemPrompt(lang, memory = '') {
     '- stop: stop the wheels',
     `- mood level: ${Object.keys(LEVELS).join(', ')} (how much you fidget on your own)`,
     '- screen: write a short text on your screen (put it in "screen")',
+    '- pomodoro: start a 25-minute focus timer with 5-minute breaks (a bar fills your screen, then you',
+    '  tell the human to stand up); pomodoro_stop: cancel it.',
+    '',
+    'Games you love to play:',
+    '- rock-paper-scissors: when the human shows their move, add the action "rps rock", "rps paper" or',
+    '  "rps scissors" with THE HUMAN\'s move. The phone draws your own move fairly and tells the result',
+    '  after your words, so never say your move or who won; just build up suspense ("Jokenpo!").',
+    '- hot_potato: the humans pass you from hand to hand while your screen ticks; you burn at a random moment.',
+    '  Use it when they want to play hot potato; no wheel actions in the same reply.',
+    '- 20 questions: the human thinks of something and you guess it with yes/no questions, one per reply.',
+    '',
     '- power_off: turn yourself off for real (the human turns you back on with your switch).',
     '  Only when the human clearly asks you to turn off or shut down; it must be your last action.',
     '',
@@ -110,6 +124,8 @@ function normalizeAction(a) {
   const s = a.trim().toLowerCase();
   const move = /^(forward|back|left|right)(?:[\s:_]+(\d+(?:\.\d+)?))?$/.exec(s);
   if (move) return move[2] ? `${move[1]} ${move[2]}` : move[1];
+  const rps = /^rps[\s:_]+(rock|paper|scissors)$/.exec(s);
+  if (rps) return `rps ${rps[1]}`;
   return ACTIONS.includes(s) ? s : null;
 }
 
@@ -154,7 +170,7 @@ function actionStep(action) {
     const ms = secs === undefined ? MOVE_DEFAULT_MS[dir]
       : Math.min(MOVE_MAX_MS, Math.max(MOVE_MIN_MS, Math.round(Number(secs) * 1000)));
     const lookahead = dir === 'l' || dir === 'r' ? TURN_LOOKAHEAD_MS : 0;
-    const runs = dir === 'r' ? Math.round(ms * RIGHT_TURN_SCALE) : ms;
+    const runs = dir === 'r' ? Math.round(ms * RIGHT_TURN_SCALE) : dir === 'b' ? ms + BACK_TURNS_MS : ms;
     return { cmd: { t: 'move', dir, ms, speed: MOVE_SPEED }, waitMs: runs + lookahead + GAP_MS };
   }
   if (name in TRICK_MS) return { cmd: { t: 'trick', name }, waitMs: TRICK_MS[name] + GAP_MS };
@@ -162,11 +178,52 @@ function actionStep(action) {
   if (LEVELS[name]) return { cmd: { t: 'level', level: LEVELS[name] }, waitMs: 100 };
   if (name === 'stop') return { cmd: { t: 'stop' }, waitMs: 100 };
   if (name === 'power_off') return { cmd: { t: 'poweroff' }, waitMs: 0 };
+  if (name === 'pomodoro') return { cmd: { t: 'pomo' }, waitMs: 100 };
+  if (name === 'pomodoro_stop') return { cmd: { t: 'pomo_stop' }, waitMs: 100 };
   return null;
 }
 
+const HOT_TICK_MS = 600;
+const HOT_MIN_MS = 6000;
+const HOT_SPREAD_MS = 9000;
+
+/** Hot potato: the screen ticks (no wheels: she is in someone's hands), then burns. */
+function hotPotato(lang, rnd) {
+  const pt = String(lang ?? '').startsWith('pt');
+  const ticks = Math.round((HOT_MIN_MS + Math.floor(rnd() * HOT_SPREAD_MS)) / HOT_TICK_MS);
+  const steps = [];
+  for (let i = 0; i < ticks; i++) {
+    steps.push({ cmd: { t: 'msg', text: i % 2 ? 'TAC' : 'TIC', secs: 2 }, waitMs: HOT_TICK_MS });
+  }
+  steps.push({ cmd: { t: 'face', expr: 'surprised', secs: 6 }, waitMs: 0 });
+  steps.push({ cmd: { t: 'msg', text: pt ? 'QUEIMOU!' : 'BURNED!', secs: 5 }, waitMs: 0, say: pt ? 'Queimou!' : 'Burned!' });
+  return steps;
+}
+
+const RPS_WORDS = { pt: ['pedra', 'papel', 'tesoura'], en: ['rock', 'paper', 'scissors'] };
+
+/** Plays the games the model asked for: rock-paper-scissors is drawn here, fairly. */
+export function resolveGames(reply, lang, rnd = Math.random) {
+  const pt = String(lang ?? '').startsWith('pt');
+  const rps = reply.actions.find((a) => a.startsWith('rps '));
+  if (!rps) return { ...reply, lang };
+  const human = RPS.indexOf(rps.slice(4));
+  const mine = Math.min(2, Math.floor(rnd() * 3));
+  const outcome = (mine - human + 3) % 3; // 0 tie, 1 she wins, 2 human wins
+  const word = (pt ? RPS_WORDS.pt : RPS_WORDS.en)[mine];
+  const result = pt ? ['Empate!', 'Eu ganhei!', 'Você ganhou!'][outcome] : ["It's a tie!", 'I win!', 'You win!'][outcome];
+  const said = pt ? `Eu tirei ${word}. ${result}` : `I got ${word}. ${result}`;
+  return {
+    ...reply,
+    lang,
+    say: `${reply.say} ${said}`.trim(),
+    screen: word.toUpperCase(),
+    actions: reply.actions.filter((a) => !a.startsWith('rps ')),
+  };
+}
+
 /** Parsed reply -> relay commands in order, each with how long to wait before the next. */
-export function replyCommands(reply) {
+export function replyCommands(reply, rnd = Math.random) {
   const steps = [];
   if (reply.face && reply.face !== 'neutral') {
     steps.push({ cmd: { t: 'face', expr: reply.face, secs: FACE_SECS }, waitMs: 0 });
@@ -175,6 +232,10 @@ export function replyCommands(reply) {
   // Powering off skips the wheels (no time to finish) and always goes last.
   const off = reply.actions?.includes('power_off');
   for (const a of reply.actions ?? []) {
+    if (a === 'hot_potato') {
+      steps.push(...hotPotato(reply.lang, rnd));
+      continue;
+    }
     const step = a === 'power_off' ? null : actionStep(a);
     if (!step || (off && (step.cmd.t === 'trick' || step.cmd.t === 'move'))) continue;
     steps.push(step);

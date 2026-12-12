@@ -84,3 +84,20 @@ describe('/api/event', () => {
     robot.ws.close(1000);
   });
 });
+
+describe('testReaction', () => {
+  it('cheers while tests run, nods when they pass, sulks when they fail', async () => {
+    const { testReaction } = await import('../src/events');
+    expect(testReaction('start', 'normal')).toEqual([{ t: 'face', expr: 'curious', secs: 90 }]);
+    expect(testReaction('pass', 'normal')).toEqual([{ t: 'face', expr: 'happy', secs: 6 }, { t: 'trick', name: 'nod' }]);
+    expect(testReaction('fail', 'party')).toEqual([{ t: 'face', expr: 'angry', secs: 8 }, { t: 'trick', name: 'shake' }]);
+  });
+
+  it('keeps the wheels still in quiet and ignores anything else', async () => {
+    const { testReaction } = await import('../src/events');
+    expect(testReaction('pass', 'quiet')).toEqual([{ t: 'face', expr: 'happy', secs: 6 }]);
+    expect(testReaction('fail', 'quiet')).toEqual([{ t: 'face', expr: 'angry', secs: 8 }]);
+    expect(testReaction('rm -rf', 'normal')).toEqual([]);
+    expect(testReaction(undefined, 'normal')).toEqual([]);
+  });
+});

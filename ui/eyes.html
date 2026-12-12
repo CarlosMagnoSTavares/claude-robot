@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurora · Eyes follow me</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>Eyes follow me</h1>
+  <div id="state" class="status">stopped</div>
+</header>
+<main>
+  <section class="card">
+    <p class="hint">Uses this PC's webcam to find your face and moves Aurora's eyes to look at you. The video is processed in this browser and never sent anywhere; only "look left/right/up/down" goes to the robot. Keep this tab open.</p>
+    <video id="video" class="eyes-video" muted playsinline></video>
+    <label class="row"><input id="mirror" type="checkbox"> Swap left and right (if she looks away from you)</label>
+    <div class="grid two">
+      <button id="start" class="primary">Start</button>
+      <button id="stop">Stop</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="/eyes.mjs"></script>
+</body>
+</html>

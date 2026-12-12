@@ -16,6 +16,9 @@ const js = read('ui/control.js');
 const installer = read('hooks/install.mjs');
 const voice = read('ui/voice.mjs');
 const voiceCore = read('ui/voice-core.mjs');
+const eyesHtml = read('ui/eyes.html');
+const eyesJs = read('ui/eyes.mjs');
+const eyesCore = read('ui/eyes-core.mjs');
 // Voice needs the internet (OpenRouter): online page only, not the hotspot page.
 const VOICE_TAG = /<!--voice-->.*?<!--\/voice-->/s;
 if (!VOICE_TAG.test(html)) throw new Error('ui/control.html lost its voice script markers');
@@ -50,6 +53,9 @@ writeFileSync(
     `export const VOICE_JS = ${JSON.stringify(voice)};\n` +
     `export const VOICE_CORE_JS = ${JSON.stringify(voiceCore)};\n` +
     `export const CONNECT_JS = ${JSON.stringify(connect)};\n` +
-    `export const ASSET_VERSION = ${JSON.stringify(sha(html + css + js + connect + voice + voiceCore))};\n`,
+    `export const EYES_HTML = ${JSON.stringify(eyesHtml)};\n` +
+    `export const EYES_JS = ${JSON.stringify(eyesJs)};\n` +
+    `export const EYES_CORE_JS = ${JSON.stringify(eyesCore)};\n` +
+    `export const ASSET_VERSION = ${JSON.stringify(sha(html + css + js + connect + voice + voiceCore + eyesHtml + eyesJs + eyesCore))};\n`,
 );
 console.log('pages generated');

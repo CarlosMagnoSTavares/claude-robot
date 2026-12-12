@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { toAscii, validateCmd, wrapText } from '../src/commands';
 
 describe('validateCmd', () => {
+  it('clamps pomodoro minutes and cycles, with 25/5 x4 defaults', () => {
+    expect(validateCmd({ t: 'pomo' })).toEqual({ ok: true, cmd: { t: 'pomo', focus: 25, brk: 5, cycles: 4 } });
+    expect(validateCmd({ t: 'pomo', focus: 500, brk: 0, cycles: 99 })).toEqual({
+      ok: true,
+      cmd: { t: 'pomo', focus: 90, brk: 1, cycles: 8 },
+    });
+    expect(validateCmd({ t: 'pomo_stop', x: 1 })).toEqual({ ok: true, cmd: { t: 'pomo_stop' } });
+  });
+
   it('accepts poweroff with no arguments', () => {
     expect(validateCmd({ t: 'poweroff', extra: 1 })).toEqual({ ok: true, cmd: { t: 'poweroff' } });
   });

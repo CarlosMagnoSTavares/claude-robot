@@ -202,6 +202,16 @@ Aurora follows a weekday routine on her own, no internet or Claude needed (rules
 - Texts are in `config.h` (Portuguese by default; the OLED font is ASCII only). If the tiny cues only make the motors hum, raise `ROUTINE_SPEED`.
 - The rules are checked at compile time (`rules_test.cpp`): a broken rule fails the build.
 
+## Presence, pomodoro, calendar, eyes and games
+
+- **Presence (Bluetooth, firmware):** a passive scan every 10 s counts strong nearby devices (about -62 dBm, an arm's length). Devices present without a break for 2 h count as furniture (PC, keyboard) and are ignored. Someone arrives: happy face, `Oi!`, a wiggle (a dance if she missed you). Nobody near for 5 min: she naps. Away 3 h: sad face, `Cade voce?`. Nights (sleep routine) are ignored. The status shows `here` and `near`. Phones rotate their Bluetooth address, so she cannot tell who it is.
+- **Pomodoro (firmware):** `{"t":"pomo","focus":25,"brk":5,"cycles":4}` / `{"t":"pomo_stop"}`, the **Pomodoro** card, the `pomodoro` MCP tool or voice ("start a pomodoro"). A bar fills the screen during focus; at the break she asks for attention (`Levanta! Pausa`) every 20 s. Status: `pomo`, `pomo_left`, `pomo_cycle`.
+- **Calendar (relay):** paste a private ICS link (Outlook or Google, https only, those hosts only) in the **Calendar** card. A cron runs every minute: attention with the meeting name 2 min before, a message at the start. Weekly/daily/monthly recurrences, EXDATE and moved instances are handled; the link is stored in the Durable Object and never returned.
+- **Eyes follow me (`/eyes`):** a page for the PC with a webcam. MediaPipe's face detector (pinned CDN, runs in the browser) finds your face; only `look` commands reach the robot. Curious when you leave the frame, happy when you come back. A checkbox swaps sides.
+- **Tests (hooks):** the hook spots test commands (vitest, jest, pytest, cargo test, go test, node --test, npm test...) and reads pass/fail from the output **on your PC**; only `start`/`pass`/`fail` is sent. She watches curiously, nods on green, shakes on red (faces only in quiet).
+- **Voice games:** rock-paper-scissors (her move is drawn on the phone, so the model cannot cheat), hot potato (the screen ticks, no wheels, burns at a random 6-15 s), 20 questions.
+- **Back moves:** this unit's right wheel cannot spin backward, so `BACK_VIA_TURNS` (config.h) turns a requested back move into half a turn, forward, half a turn. Set it false after fixing the motor driver.
+
 ## Pick-up reactions (optional MPU-6050)
 
 Add an MPU-6050 / MPU-6500 module (GY-521) on the OLED's I2C bus: VCC to 3.3V, GND, SDA to GPIO 8, SCL to GPIO 9 (AD0 unconnected). No new pins, and without it nothing changes. Then Aurora:

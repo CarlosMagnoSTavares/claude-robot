@@ -191,7 +191,10 @@
     el.className = 'status on';
     const where = st.ssid ? `online · ${st.ssid} · ${st.rssi} dBm` : 'online · hotspot';
     const when = st.time ? ` · ${st.time} ${st.routine}` : '';
-    el.textContent = where + when + (st.held ? ' · picked up!' : '');
+    const mins = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const pomo = st.pomo ? ` · ${st.pomo} ${mins(st.pomo_left || 0)}` : '';
+    const here = st.here === undefined ? '' : st.here ? ' · you are here' : ' · nobody near';
+    el.textContent = where + when + pomo + here + (st.held ? ' · picked up!' : '');
     for (const b of $('levels').children) b.classList.toggle('active', b.dataset.value === st.level);
   }
   let refreshTimer = 0;
@@ -209,6 +212,7 @@
     refresh();
     loadNets();
     showConnect();
+    showOnlineCards();
   });
 
   // One-line Claude Code setup. Same quoting works in PowerShell, cmd and bash:
@@ -231,11 +235,48 @@
       () => { window.getSelection().selectAllChildren($('connect-cmd')); });
   });
 
+  // ---- Calendar (online page only). The link is a secret: sent once, never shown again. ----
+  async function calendarApi(method, body) {
+    try {
+      const res = await fetch('/api/calendar', {
+        method, headers: headers(), body: body ? JSON.stringify(body) : undefined,
+      });
+      return await res.json();
+    } catch (e) {
+      return null;
+    }
+  }
+  function showCalendar(data) {
+    const el = $('calState');
+    if (!data) { el.textContent = 'no connection'; return; }
+    if (!data.set) { el.textContent = data.error || 'No calendar yet.'; return; }
+    if (data.error) { el.textContent = 'Saved, but: ' + data.error; return; }
+    if (!data.next) { el.textContent = 'Saved. Nothing in the next 36 hours.'; return; }
+    const at = new Date(data.next.start).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    el.textContent = 'Next: ' + data.next.title + ' · ' + at;
+  }
+  $('calSave').addEventListener('click', async () => {
+    const url = $('calUrl').value.trim();
+    if (!url) return;
+    $('calState').textContent = 'Checking...';
+    const data = await calendarApi('POST', { url });
+    $('calUrl').value = '';
+    showCalendar(data);
+  });
+  $('calRemove').addEventListener('click', async () => showCalendar(await calendarApi('DELETE')));
+  function showOnlineCards() {
+    if (!RELAY || !localStorage.getItem(TOKEN_KEY)) return;
+    $('calendarCard').classList.remove('hidden');
+    $('eyesCard').classList.remove('hidden');
+    calendarApi('GET').then(showCalendar);
+  }
+
   // Offline the robot has no clock: the phone's time starts its daily routine.
   if (!RELAY) send({ t: 'time', epoch: Math.floor(Date.now() / 1000) }, true);
 
   if (RELAY && !localStorage.getItem(TOKEN_KEY)) showLogin();
   showConnect();
+  showOnlineCards();
   refresh();
   loadNets();
   setInterval(refresh, 3000);

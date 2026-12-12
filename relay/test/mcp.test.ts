@@ -15,7 +15,7 @@ function rpc(method: string, params?: unknown, auth: string | null = USER, notif
 const call = async (name: string, args: unknown = {}) => (await (await rpc('tools/call', { name, arguments: args })).json()) as any;
 
 const TOOLS = ['robot_status', 'move', 'stop', 'set_face', 'look', 'show_message', 'get_attention',
-  'clear_attention', 'do_trick', 'set_level'];
+  'clear_attention', 'do_trick', 'set_level', 'pomodoro'];
 
 describe('MCP endpoint', () => {
   it('requires the user token', async () => {

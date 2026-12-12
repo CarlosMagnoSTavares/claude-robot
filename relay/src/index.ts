@@ -58,6 +58,10 @@ export default {
       if (!(await checkBearer(req, env.USER_TOKEN))) return unauthorized();
       if (pathname === '/api/cmd' && req.method === 'POST') return handleCmd(req, env);
       if (pathname === '/api/status' && req.method === 'GET') return hub(env).fetch('https://hub/status');
+      if (pathname === '/api/calendar' && ['GET', 'POST', 'DELETE'].includes(req.method)) {
+        const body = req.method === 'POST' ? JSON.stringify((await readJson(req)) ?? {}) : undefined;
+        return hub(env).fetch('https://hub/calendar', { method: req.method, body });
+      }
       if (pathname === '/api/event' && req.method === 'POST') {
         const body = await readJson(req);
         if (!body || typeof body !== 'object') return new Response(null, { status: 204 });
@@ -71,5 +75,10 @@ export default {
     }
 
     return json({ ok: false, error: 'not found' }, 404);
+  },
+
+  // Every minute: calendar reminders.
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(hub(env).fetch('https://hub/tick', { method: 'POST' }));
   },
 } satisfies ExportedHandler<Env>;
