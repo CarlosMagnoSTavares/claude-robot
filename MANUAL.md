@@ -230,6 +230,9 @@ node hooks/install.mjs --url https://robot.example.com --token <USER_TOKEN>
 - **Olhos te seguem:** no card **Eyes follow me**, abra no PC com webcam e toque **Start**. Se ela olhar pro lado errado, marque "Swap left and right". O vídeo não sai do navegador.
 - **Testes:** quando o Claude roda testes, ela fica curiosa; passou, ela acena; falhou, ela fica brava. O comando e a saída nunca saem do seu PC.
 - **Jogos no modo voz:** "vamos jogar jokenpô" (a jogada dela é sorteada no celular, sem roubo), "batata quente" (passem ela de mão em mão até queimar) e "20 perguntas".
+- **Ela imita o Claude:** lendo arquivo, os olhos varrem como quem lê; editando, olha pra baixo contente; rodando comando, olha pro lado; na web, olha pra cima.
+- **Previsão às 8h e diário às 17h30:** de manhã ela mostra o tempo (e pede guarda-chuva se for chover); no fim da tarde, o resumo do dia (pomodoros, testes, tarefas, hora que você chegou).
+- **Boca só no modo voz:** com a voz ligada ela ganha uma boquinha que mexe enquanto fala; desligou a voz, a boca some.
 - **Ré:** a roda direita desta Aurora não gira pra trás; ao pedir ré ela dá meia-volta, anda e dá meia-volta de novo.
 - **Brincadeiras mais longas:** dança 2×, balancinho 3× e giro 2× por toque.
 

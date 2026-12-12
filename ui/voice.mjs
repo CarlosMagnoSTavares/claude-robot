@@ -123,9 +123,31 @@ function fillVoices() {
   sel.value = voices.some((v) => v.name === localStorage.getItem(VOICE)) ? localStorage.getItem(VOICE) : '';
 }
 
+// Her mouth exists only in voice mode. The firmware forgets it after 2 min (talk: 15 s),
+// so it is refreshed while voice is on and a closed page never leaves it behind.
+const MOUTH_REFRESH_MS = 60000;
+const TALK_REFRESH_MS = 10000;
+let mouthTimer = 0;
+let talkTimer = 0;
+function mouth(mode) {
+  clearInterval(talkTimer);
+  talkTimer = 0;
+  if (mode === 'talk') talkTimer = setInterval(() => robot({ t: 'mouth', mode: 'talk' }), TALK_REFRESH_MS);
+  robot({ t: 'mouth', mode });
+}
+
 async function speak(text) {
   if (!text) return;
   await beeps();
+  if (active) mouth('talk');
+  try {
+    await say(text);
+  } finally {
+    if (active) mouth('on');
+  }
+}
+
+async function say(text) {
   await new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
@@ -305,6 +327,9 @@ function start() {
   active = true;
   $('voiceBtn').textContent = 'Stop voice';
   robot({ t: 'face', expr: 'happy', secs: 2 });
+  mouth('on');
+  clearInterval(mouthTimer);
+  mouthTimer = setInterval(() => { if (!talkTimer) robot({ t: 'mouth', mode: 'on' }); }, MOUTH_REFRESH_MS);
   clearInterval(heldTimer);
   heldTimer = setInterval(watchHeld, HELD_POLL_MS);
   listen();
@@ -314,6 +339,8 @@ function stop() {
   active = false;
   sequence++; // cancels any queued robot actions
   clearInterval(heldTimer);
+  clearInterval(mouthTimer);
+  mouth('off');
   if (rec) rec.abort();
   speechSynthesis.cancel();
   $('voiceBtn').textContent = 'Start voice';

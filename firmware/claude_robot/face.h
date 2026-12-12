@@ -36,5 +36,9 @@ void faceSetDim(bool dim);
 void faceOff();               // blank the panel and switch it off (before deep sleep)
 void faceSetSleep(bool on);   // eyes closed, floating "Zzz", dimmed; false wakes up
 bool faceSleeping();
+// Mouth, only while voice mode runs on the phone: on = resting smile, talk = moving.
+// Each call keeps it for a while; the phone refreshes it, so a closed page clears it.
+enum class Mouth : uint8_t { Off, On, Talk };
+void faceSetMouth(Mouth m);
 void faceSetProgress(int8_t pct);  // thin line at the bottom, 0..99; -1 hides it
 void faceShowFood(uint32_t ms);     // small burger icon in the corner

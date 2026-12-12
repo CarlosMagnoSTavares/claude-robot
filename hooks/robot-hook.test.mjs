@@ -30,3 +30,18 @@ test('reads pass or fail from the output, locally', () => {
   assert.equal(testSignal(post('git log', '3 failed attempts')), null, 'not a test command');
   assert.equal(testSignal({ hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: {} }), null);
 });
+
+test('tells what kind of tool Claude is about to use (name only)', async () => {
+  const { toolKind } = await import('./robot-hook.mjs');
+  const pre = (tool_name) => ({ hook_event_name: 'PreToolUse', tool_name, tool_input: { secret: 'x' } });
+  assert.equal(toolKind(pre('Read')), 'read');
+  assert.equal(toolKind(pre('Grep')), 'read');
+  assert.equal(toolKind(pre('Edit')), 'edit');
+  assert.equal(toolKind(pre('Write')), 'edit');
+  assert.equal(toolKind(pre('Bash')), 'run');
+  assert.equal(toolKind(pre('PowerShell')), 'run');
+  assert.equal(toolKind(pre('WebSearch')), 'web');
+  assert.equal(toolKind(pre('mcp__claude-in-chrome__navigate')), 'web');
+  assert.equal(toolKind(pre('mcp__robot__do_trick')), null, 'driving the robot itself: no glance');
+  assert.equal(toolKind({ ...pre('Read'), hook_event_name: 'PostToolUse' }), null);
+});

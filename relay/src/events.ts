@@ -9,7 +9,7 @@ export const STALE_MS = 30 * 60 * 1000;
 const PRIORITY: State[] = ['waiting', 'working', 'done', 'idle'];
 const ASKS_USER = new Set(['permission_prompt', 'elicitation_dialog']);
 
-export type HookPayload = { hook_event_name?: unknown; notification_type?: unknown; test?: unknown };
+export type HookPayload = { hook_event_name?: unknown; notification_type?: unknown; test?: unknown; tool?: unknown };
 
 export function mapHook(p: HookPayload): Mapped {
   switch (p.hook_event_name) {

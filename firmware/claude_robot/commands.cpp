@@ -10,6 +10,7 @@
 #include "routine.h"
 #include <WiFi.h>
 #include <esp_sleep.h>
+#include <esp_system.h>
 
 static bool fail(JsonObject out, const char* error) {
   out["ok"] = false;
@@ -59,6 +60,23 @@ static bool cmdMsg(JsonObjectConst in, JsonObject out) {
   return ok(out);
 }
 
+// Why the chip last started: tells a crash or brownout from a normal power-up.
+static const char* resetReason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power";
+    case ESP_RST_SW: return "restart";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_DEEPSLEEP: return "deepsleep";
+    case ESP_RST_EXT: return "reset-pin";
+    case ESP_RST_USB: return "usb";
+    default: return "other";
+  }
+}
+
 static void fillStatus(JsonObject out) {
   const bool sta = WiFi.status() == WL_CONNECTED;
   out["ssid"] = sta ? WiFi.SSID() : String("");
@@ -66,6 +84,7 @@ static void fillStatus(JsonObject out) {
   out["ip"] = sta ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
   out["level"] = levelName(behaviorLevel());
   out["uptime_s"] = millis() / 1000;
+  out["reset"] = resetReason();
   out["busy"] = behaviorBusy();
   out["face"] = exprName(faceExpr());
   char clock[6] = "";
@@ -150,6 +169,14 @@ bool commandHandle(JsonObjectConst in, JsonObject out) {
   if (strcmp(t, "wifi_add") == 0) return cmdWifiAdd(in, out);
   if (strcmp(t, "wifi_remove") == 0) {
     return netRemove(in["ssid"] | "") ? ok(out) : fail(out, "not found");
+  }
+  if (strcmp(t, "mouth") == 0) {
+    const char* m = in["mode"] | "";
+    if (strcmp(m, "on") == 0) faceSetMouth(Mouth::On);
+    else if (strcmp(m, "talk") == 0) faceSetMouth(Mouth::Talk);
+    else if (strcmp(m, "off") == 0) faceSetMouth(Mouth::Off);
+    else return fail(out, "bad mode");
+    return ok(out);
   }
   if (strcmp(t, "pomo") == 0) {
     pomoStart(constrain((int)(in["focus"] | 25), 1, 90), constrain((int)(in["brk"] | 5), 1, 30),

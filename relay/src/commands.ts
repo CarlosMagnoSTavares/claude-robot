@@ -8,7 +8,8 @@ export const EXPRS = [
 export const LOOKS = ['c', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 export const TRICKS = ['dance', 'wiggle', 'party', 'spin', 'nod', 'shake', 'look_around', 'yawn', 'rest'] as const;
 export const LEVELS = ['quiet', 'normal', 'party'] as const;
-export const EVENTS = ['working', 'waiting', 'done', 'idle'] as const;
+export const EVENTS = ['working', 'waiting', 'done', 'idle', 'tool_read', 'tool_edit', 'tool_run', 'tool_web'] as const;
+export const MOUTHS = ['off', 'on', 'talk'] as const;
 export const MOVE_DIRS = ['f', 'b', 'l', 'r'] as const;
 
 export type Expr = (typeof EXPRS)[number];
@@ -21,6 +22,7 @@ export type Cmd =
   | { t: 'move'; dir: (typeof MOVE_DIRS)[number]; ms: number; speed: number }
   | { t: 'stop' | 'status' | 'attn_clear' | 'wifi_list' | 'reboot' | 'poweroff' | 'pomo_stop' }
   | { t: 'pomo'; focus: number; brk: number; cycles: number }
+  | { t: 'mouth'; mode: (typeof MOUTHS)[number] }
   | { t: 'face'; expr: Expr; secs: number }
   | { t: 'look'; dir: Look }
   | { t: 'msg'; lines: string[]; big: boolean; secs: number }
@@ -142,6 +144,9 @@ export function validateCmd(input: unknown): Validated {
     case 'poweroff':
     case 'pomo_stop':
       return good({ t: o.t });
+    case 'mouth':
+      if (!oneOf(MOUTHS, o.mode)) return bad('mode must be off, on or talk');
+      return good({ t: 'mouth', mode: o.mode });
     case 'pomo':
       return good({ t: 'pomo', focus: num(o.focus, 25, 1, 90), brk: num(o.brk, 5, 1, 30), cycles: num(o.cycles, 4, 1, 8) });
     case 'face':

@@ -210,6 +210,10 @@ Aurora follows a weekday routine on her own, no internet or Claude needed (rules
 - **Eyes follow me (`/eyes`):** a page for the PC with a webcam. MediaPipe's face detector (pinned CDN, runs in the browser) finds your face; only `look` commands reach the robot. Curious when you leave the frame, happy when you come back. A checkbox swaps sides.
 - **Tests (hooks):** the hook spots test commands (vitest, jest, pytest, cargo test, go test, node --test, npm test...) and reads pass/fail from the output **on your PC**; only `start`/`pass`/`fail` is sent. She watches curiously, nods on green, shakes on red (faces only in quiet).
 - **Voice games:** rock-paper-scissors (her move is drawn on the phone, so the model cannot cheat), hot potato (the screen ticks, no wheels, burns at a random 6-15 s), 20 questions.
+- **Mirrors Claude (hooks):** the hook sends the kind of tool about to run (read/edit/run/web, from its name only). She sweeps her eyes low while Claude reads, looks down happily while it edits, glances aside for commands and up for the web; at most one glance every 1.5 s.
+- **Morning weather and evening diary (relay):** the robot's city-level location comes from Cloudflare when she connects. At 08:00 local time she shows the Open-Meteo forecast (sad face and "Leva guarda-chuva!" if rain is likely). At 17:30 she shows the day: pomodoros, green and red tests, finished Claude tasks, arrival time.
+- **Mouth (voice mode only):** a small smile under the eyes while voice mode is on, moving while the phone speaks; it disappears when voice stops, or 2 min after the page goes away.
+- **Reset reason:** the status has `reset` (power, restart, crash, watchdog, brownout...) to tell a crash from a power cut.
 - **Back moves:** this unit's right wheel cannot spin backward, so `BACK_VIA_TURNS` (config.h) turns a requested back move into half a turn, forward, half a turn. Set it false after fixing the motor driver.
 
 ## Pick-up reactions (optional MPU-6050)

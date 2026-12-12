@@ -134,3 +134,21 @@ describe('calendar API', () => {
     expect(await (await api('DELETE')).json()).toEqual({ ok: true, set: false });
   });
 });
+
+describe('Claude tool glances', () => {
+  it('sends one glance per burst of the same tool', async () => {
+    const robot = await connectRobot();
+    const ev = (tool: string) =>
+      SELF.fetch('https://robot.test/api/event', {
+        method: 'POST',
+        headers: { Authorization: USER, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: 's1', hook_event_name: 'PreToolUse', tool }),
+      });
+    await ev('read');
+    await ev('read');
+    await ev('bogus');
+    const glances = robot.received.filter((m) => m.t === 'event' && String(m.e).startsWith('tool_'));
+    expect(glances.map((m) => m.e)).toEqual(['tool_read']);
+    robot.ws.close(1000);
+  });
+});

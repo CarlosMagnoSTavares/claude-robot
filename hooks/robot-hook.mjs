@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Claude Code hook -> Claude Robot relay.
-// Forwards only session_id, hook_event_name, notification_type and, for test commands,
-// "start" / "pass" / "fail" worked out here (never prompts, commands or outputs). Sends from a detached child so Claude Code never waits,
-// and always exits 0 so a dead robot or network never breaks Claude Code.
+// Forwards only session_id, hook_event_name, notification_type, the kind of tool about
+// to run (read/edit/run/web) and, for test commands, "start" / "pass" / "fail" worked
+// out here (never prompts, commands, file names or outputs). Sends from a detached
+// child so Claude Code never waits, and always exits 0 so a dead robot or network
+// never breaks Claude Code.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -22,6 +24,21 @@ const FAILED = [
   /\b(Error: Cannot find module|SyntaxError|command not found)\b/,
 ];
 const PASSED = [/\b\d+ (passed|passing)\b/i, /^# pass \d+/m, /\btest result: ok\b/, /^OK\b/m];
+
+const TOOL_KINDS = [
+  [/^(Read|Grep|Glob|LS|NotebookRead)$/, 'read'],
+  [/^(Edit|MultiEdit|Write|NotebookEdit)$/, 'edit'],
+  [/^(Bash|PowerShell|BashOutput)$/, 'run'],
+  [/^(WebSearch|WebFetch)$|^mcp__.*(browser|chrome|devtools)/i, 'web'],
+];
+
+/** What kind of tool Claude is about to use ("read" | "edit" | "run" | "web"), from its name only. */
+export function toolKind(hook) {
+  if (hook?.hook_event_name !== 'PreToolUse') return null;
+  const name = String(hook.tool_name ?? '');
+  for (const [re, kind] of TOOL_KINDS) if (re.test(name)) return kind;
+  return null;
+}
 
 /** "start" | "pass" | "fail" for a test command run through Bash, else null. */
 export function testSignal(hook) {
@@ -64,6 +81,7 @@ if (!isMain) {
         hook_event_name: hook.hook_event_name,
         notification_type: hook.notification_type,
         test: testSignal(hook) ?? undefined,
+        tool: toolKind(hook) ?? undefined,
       });
       spawn(process.execPath, [fileURLToPath(import.meta.url), '--send', payload], {
         detached: true,

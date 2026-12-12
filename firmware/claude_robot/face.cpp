@@ -52,6 +52,8 @@ static bool sleeping = false;
 static bool dimWanted = false;
 static int8_t progressPct = -1;
 static uint32_t foodUntil = 0;
+static uint32_t mouthUntil = 0;  // smile shown until then
+static uint32_t talkUntil = 0;   // moving until then
 static bool overlayEyes = true;  // false while drawing message/hearts frames
 static uint32_t frameAt = 0;
 
@@ -188,6 +190,30 @@ void faceOff() {
 void faceSetProgress(int8_t pct) { progressPct = pct; }
 void faceShowFood(uint32_t ms) { foodUntil = millis() + ms; }
 
+constexpr uint32_t MOUTH_KEEP_MS = 120000;
+constexpr uint32_t TALK_KEEP_MS = 15000;
+
+void faceSetMouth(Mouth m) {
+  const uint32_t now = millis();
+  mouthUntil = m == Mouth::Off ? 0 : now + MOUTH_KEEP_MS;
+  talkUntil = m == Mouth::Talk ? now + TALK_KEEP_MS : 0;
+}
+
+// Small smile under the eyes; while talking it opens and closes in an uneven rhythm.
+static void drawMouth(FaceDisplay& d) {
+  const int16_t cx = 64, y = 55;
+  d.fillRect(cx - 14, y - 4, 28, 10, SSD1306_BLACK);
+  if (talkUntil && !due(talkUntil)) {
+    static const uint8_t OPEN[] = {2, 6, 4, 8, 3, 7, 5, 2, 6, 8, 4, 3};
+    const uint8_t h = OPEN[(millis() / 90) % sizeof(OPEN)];
+    d.fillRoundRect(cx - 7, y + 1 - h / 2, 14, h, 3, SSD1306_WHITE);
+    return;
+  }
+  d.drawFastHLine(cx - 6, y + 2, 12, SSD1306_WHITE);
+  d.drawPixel(cx - 7, y + 1, SSD1306_WHITE);
+  d.drawPixel(cx + 6, y + 1, SSD1306_WHITE);
+}
+
 static void printCentered(FaceDisplay& d, const char* s, int16_t y, uint8_t size) {
   const int16_t w = (int16_t)strlen(s) * 6 * size;
   d.setTextSize(size);
@@ -232,6 +258,7 @@ static void drawOverlay(FaceDisplay& d) {
   if (!overlayEyes) return;
   if (sleeping) drawZzz(d);
   if (foodUntil && !due(foodUntil)) drawBurger(d);
+  if (mouthUntil && !due(mouthUntil) && !caption[0] && !sleeping) drawMouth(d);
   if (progressPct >= 0 && !caption[0]) d.drawFastHLine(0, 63, 1 + progressPct * 127 / 100, SSD1306_WHITE);
 }
 

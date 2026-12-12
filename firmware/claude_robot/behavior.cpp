@@ -60,6 +60,8 @@ static const Step SPIN[] = {S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80), S_
 static const Step SPIN_SMALL[] = {S_('l', 300), S_(0, 150), S_('r', 300)};
 static const Step NOD[] = {SL('f', 120, South), SL('b', 120, North), SL('f', 120, South), SL('b', 120, Center)};
 static const Step SHAKE[] = {SL('l', 100, West), SL('r', 100, East), SL('l', 100, West), SL('r', 100, Center)};
+// Claude is reading: eyes sweep low, like reading lines.
+static const Step READ_SCAN[] = {SL(0, 350, SouthWest), SL(0, 350, SouthEast), SL(0, 350, SouthWest), SL(0, 300, South)};
 static const Step LOOK_AROUND[] = {SL(0, 700, West), SL(0, 700, East), SL(0, 600, North), SL(0, 400, Center)};
 static const Step ATTN_WIGGLE[] = {S_('l', 150), S_('r', 150), S_('l', 150), S_('r', 150)};
 // Routine cues: tiny and slow (ROUTINE_SPEED).
@@ -343,6 +345,15 @@ bool behaviorEvent(const char* e) {
     faceSetBase(Expr::Neutral);
     if (level == Level::Quiet) faceSetExpr(Expr::Happy, 5000);
     else runTrick(level == Level::Party ? "dance" : "nod", TRICK_SPEED);
+  } else if (strncmp(e, "tool_", 5) == 0) {
+    // What Claude is doing right now: a glance only, never over attention, a trick or a pick-up.
+    if (attn.active || pickedUp || seq.active || eyesClosed) return true;
+    const char* tool = e + 5;
+    if (strcmp(tool, "read") == 0) seqStart(READ_SCAN, LEN(READ_SCAN), IDLE_SPEED);
+    else if (strcmp(tool, "edit") == 0) { faceSetExpr(Expr::Happy, 1200); faceLook(LookDir::South, 1800); }
+    else if (strcmp(tool, "run") == 0) faceLook(LookDir::East, 1500);
+    else if (strcmp(tool, "web") == 0) faceLook(LookDir::North, 1500);
+    else return false;
   } else if (strcmp(e, "idle") == 0) {
     behaviorAttentionClear();
     faceSetExpr(Expr::Neutral, 0);

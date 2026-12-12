@@ -46,7 +46,11 @@ export default {
     if (pathname === '/robot') {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
       if (!(await checkBearer(req, env.DEVICE_TOKEN))) return unauthorized();
-      return hub(env).fetch(new Request('https://hub/robot', req));
+      // Where the robot is (city level, from Cloudflare): morning weather and local time.
+      const cf = req.cf as { latitude?: string; longitude?: string; timezone?: string } | undefined;
+      const headers = new Headers(req.headers);
+      headers.set('X-Robot-Geo', JSON.stringify({ lat: Number(cf?.latitude), lon: Number(cf?.longitude), tz: cf?.timezone ?? '' }));
+      return hub(env).fetch(new Request('https://hub/robot', { headers }));
     }
 
     if (pathname === '/mcp') {

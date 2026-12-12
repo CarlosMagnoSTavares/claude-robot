@@ -4,6 +4,7 @@ import { checkCalendarUrl, dueReminders, isCalendarHost, upcoming, type Occurren
 import { idleDelayMs, isLegacy, legacyPlan, pickIdle, type Plan } from './compat';
 import type { Env } from './env';
 import { applyHook, mapHook, testReaction, type HookPayload, type Sessions } from './events';
+import { diaryText, emptyDiary, localClock, toolEvent, weatherText, type Diary } from './daily';
 
 export type Reply = { ok: boolean; error?: string; [k: string]: unknown };
 
@@ -16,6 +17,14 @@ const CAL_MAX_BYTES = 3_000_000;
 const CAL_SENT_KEEP = 50;
 
 type CalCache = { at: number; events: Occurrence[]; error?: string };
+type Geo = { lat: number; lon: number; tz: string };
+
+const TOOL_GAP_MS = 1500; // her glances at what Claude does: never frantic
+const TOOL_SAME_MS = 5000;
+const WEATHER_AT = 8 * 60; // local minutes
+const DIARY_AT = 17 * 60 + 30;
+const SLOT_MIN = 15; // a missed minute still fires within this window
+const ARRIVAL_FROM = 6 * 60;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,15 +39,21 @@ export class RobotHub extends DurableObject<Env> {
   private run = 0; // bumps to cancel a replayed trick
   private busyUntil = 0;
   private lastCmdAt = 0;
+  private lastTool = '';
+  private lastToolAt = 0;
 
   async fetch(req: Request): Promise<Response> {
     const { pathname } = new URL(req.url);
-    if (pathname === '/robot') return this.acceptRobot();
+    if (pathname === '/robot') {
+      await this.saveGeo(req.headers.get('X-Robot-Geo'));
+      return this.acceptRobot();
+    }
     if (pathname === '/send') return Response.json(await this.command((await req.json()) as Cmd));
     if (pathname === '/status') return Response.json(await this.status());
     if (pathname === '/calendar') return Response.json(...(await this.calendarApi(req)));
     if (pathname === '/tick') {
       await this.calendarTick();
+      await this.dailyTick();
       return new Response(null, { status: 204 });
     }
     if (pathname === '/event') {
@@ -150,7 +165,12 @@ export class RobotHub extends DurableObject<Env> {
 
   private async hookEvent(p: HookPayload & { session_id?: unknown }): Promise<void> {
     for (const cmd of testReaction(p.test, (await this.cachedStatus()).level)) await this.send(cmd);
+    if (p.test === 'pass' || p.test === 'fail') {
+      await this.bumpDiary((d) => (p.test === 'pass' ? { ...d, testsOk: d.testsOk + 1 } : { ...d, testsFail: d.testsFail + 1 }));
+    }
+    await this.glance(p.tool);
     const mapped = mapHook(p);
+    if (mapped?.kind === 'set' && mapped.state === 'done') await this.bumpDiary((d) => ({ ...d, tasks: d.tasks + 1 }));
     const sessionId = typeof p.session_id === 'string' ? p.session_id.slice(0, 100) : '';
     if (!mapped || !sessionId) return;
     const sessions = (await this.ctx.storage.get<Sessions>('sessions')) ?? {};
@@ -222,6 +242,90 @@ export class RobotHub extends DurableObject<Env> {
     await this.ctx.storage.put('calSent', [...sent, ...due.map((r) => r.key)].slice(-CAL_SENT_KEEP));
   }
 
+  /** What Claude is doing, as a glance; at most one every TOOL_GAP_MS, repeats spaced out. */
+  private async glance(kind: unknown): Promise<void> {
+    const e = toolEvent(kind);
+    const now = Date.now();
+    if (!e || now - this.lastToolAt < TOOL_GAP_MS || (e === this.lastTool && now - this.lastToolAt < TOOL_SAME_MS)) return;
+    this.lastTool = e;
+    this.lastToolAt = now;
+    await this.send({ t: 'event', e });
+  }
+
+  // ---- The robot's day: morning weather, evening diary ----
+
+  private async saveGeo(raw: string | null): Promise<void> {
+    try {
+      const g = JSON.parse(raw ?? '') as Geo;
+      const ok = Math.abs(g.lat) <= 90 && Math.abs(g.lon) <= 180 && typeof g.tz === 'string' && localClock(g.tz, Date.now());
+      if (ok) await this.ctx.storage.put('geo', { lat: g.lat, lon: g.lon, tz: g.tz });
+    } catch {
+      // no location: no weather, diary on UTC days
+    }
+  }
+
+  private async today(): Promise<{ date: string; minutes: number } | null> {
+    const geo = await this.ctx.storage.get<Geo>('geo');
+    return localClock(geo?.tz || 'UTC', Date.now());
+  }
+
+  private async bumpDiary(change: (d: Diary) => Diary): Promise<void> {
+    const clock = await this.today();
+    if (!clock) return;
+    const saved = await this.ctx.storage.get<Diary>('diary');
+    const d = saved?.date === clock.date ? saved : emptyDiary(clock.date);
+    await this.ctx.storage.put('diary', change(d));
+  }
+
+  /** Status pushes: count finished focus blocks and note the first arrival of the day. */
+  private async noteStatus(prev: Record<string, unknown>, next: Record<string, unknown>): Promise<void> {
+    if (prev.pomo === 'focus' && next.pomo === 'break') await this.bumpDiary((d) => ({ ...d, pomos: d.pomos + 1 }));
+    if (prev.here === false && next.here === true) {
+      const clock = await this.today();
+      if (clock && clock.minutes >= ARRIVAL_FROM) {
+        const hhmm = `${String(Math.floor(clock.minutes / 60)).padStart(2, '0')}:${String(clock.minutes % 60).padStart(2, '0')}`;
+        await this.bumpDiary((d) => (d.arrivedAt ? d : { ...d, arrivedAt: hhmm }));
+      }
+    }
+  }
+
+  async dailyTick(): Promise<void> {
+    const clock = await this.today();
+    if (!clock || !this.robotSocket()) return;
+    const inSlot = (at: number) => clock.minutes >= at && clock.minutes < at + SLOT_MIN;
+    if (inSlot(WEATHER_AT) && (await this.ctx.storage.get('weatherDate')) !== clock.date) {
+      await this.ctx.storage.put('weatherDate', clock.date);
+      await this.showWeather();
+    }
+    if (inSlot(DIARY_AT) && (await this.ctx.storage.get('diaryDate')) !== clock.date) {
+      await this.ctx.storage.put('diaryDate', clock.date);
+      const d = await this.ctx.storage.get<Diary>('diary');
+      const text = d?.date === clock.date ? diaryText(d) : null;
+      const v = text ? validateCmd({ t: 'msg', text, secs: 15 }) : null;
+      if (v?.ok) {
+        await this.send({ t: 'face', expr: 'love', secs: 4 });
+        await this.send(v.cmd);
+      }
+    }
+  }
+
+  private async showWeather(): Promise<void> {
+    const geo = await this.ctx.storage.get<Geo>('geo');
+    if (!geo) return;
+    const url = 'https://api.open-meteo.com/v1/forecast?daily=weather_code,temperature_2m_max,temperature_2m_min,' +
+      `precipitation_probability_max&forecast_days=1&timezone=auto&latitude=${geo.lat}&longitude=${geo.lon}`;
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      const w = res.ok ? weatherText(await res.json()) : null;
+      const v = w ? validateCmd({ t: 'msg', text: w.text, secs: 15 }) : null;
+      if (!w || !v?.ok) return;
+      await this.send({ t: 'face', expr: w.face, secs: 20 });
+      await this.send(v.cmd);
+    } catch {
+      // no forecast today
+    }
+  }
+
   async status(): Promise<Record<string, unknown>> {
     const cached = await this.cachedStatus();
     const want = isLegacy(cached) ? await this.ctx.storage.get<Level>('wantLevel') : undefined;
@@ -238,7 +342,9 @@ export class RobotHub extends DurableObject<Env> {
     }
     if (m.t === 'status') {
       const { t: _t, ...rest } = m;
+      const prev = await this.cachedStatus();
       await this.ctx.storage.put('status', { ...rest, at: Date.now() });
+      await this.noteStatus(prev, rest);
       if (isLegacy(rest)) await this.adoptLegacy(rest.level);
       return;
     }

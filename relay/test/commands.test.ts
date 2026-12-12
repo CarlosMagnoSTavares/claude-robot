@@ -11,6 +11,12 @@ describe('validateCmd', () => {
     expect(validateCmd({ t: 'pomo_stop', x: 1 })).toEqual({ ok: true, cmd: { t: 'pomo_stop' } });
   });
 
+  it('accepts mouth modes and tool events', () => {
+    expect(validateCmd({ t: 'mouth', mode: 'talk' })).toEqual({ ok: true, cmd: { t: 'mouth', mode: 'talk' } });
+    expect(validateCmd({ t: 'mouth', mode: 'scream' }).ok).toBe(false);
+    expect(validateCmd({ t: 'event', e: 'tool_read' })).toEqual({ ok: true, cmd: { t: 'event', e: 'tool_read' } });
+  });
+
   it('accepts poweroff with no arguments', () => {
     expect(validateCmd({ t: 'poweroff', extra: 1 })).toEqual({ ok: true, cmd: { t: 'poweroff' } });
   });
