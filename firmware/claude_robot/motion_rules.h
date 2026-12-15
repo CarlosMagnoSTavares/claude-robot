@@ -4,9 +4,28 @@
 
 // The two motors are not equal: this robot turns left faster than right, so a right
 // turn lasts rightTurnScale times longer and back-and-forth wiggles end where they began.
-// SPIN in behavior.cpp: three 480 ms left bursts at TRICK_SPEED = two full turns.
-// Half a turn at that speed:
-constexpr uint16_t HALF_TURN_MS = 360;
+// Turns run at the TURN_SPEED_MAX cap (~240 deg/s): SPIN's three 500 ms left bursts =
+// one full turn (measured on a drawn clock, 2026-12-14). Half a turn:
+constexpr uint16_t HALF_TURN_MS = 750;
+constexpr int32_t FULL_TURN_MS = 2 * HALF_TURN_MS;
+
+// Every trick must end facing where it started (the owner's rule): its left and right
+// turns cancel out, or add up to whole turns. Right steps are written in left-turn ms;
+// RIGHT_TURN_SCALE stretches them at runtime. Checked at compile time in behavior.cpp.
+template <typename S, unsigned N>
+constexpr int32_t netTurnMs(const S (&steps)[N]) {
+  int32_t net = 0;
+  for (unsigned i = 0; i < N; i++) {
+    if (steps[i].dir == 'l') net += steps[i].ms;
+    if (steps[i].dir == 'r') net -= steps[i].ms;
+  }
+  return net;
+}
+
+template <typename S, unsigned N>
+constexpr bool endsFacingStart(const S (&steps)[N]) {
+  return netTurnMs(steps) % FULL_TURN_MS == 0;
+}
 
 // Soft start: a motor starting at full duty pulls a current spike that browns out the
 // board on its weak battery (turns were the worst: both wheels start against each other).

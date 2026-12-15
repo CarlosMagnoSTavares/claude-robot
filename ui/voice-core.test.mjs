@@ -80,7 +80,7 @@ test('waits for each motion to finish before the next one', () => {
   assert.ok(plan[0].waitMs >= 2900, 'dance lasts ~3 s (the routine twice)');
   assert.ok(plan[1].waitMs >= 2000, 'move lasts its duration');
   const right = replyCommands({ face: 'neutral', screen: '', actions: ['right 2'] })[0];
-  assert.ok(right.waitMs >= 2600, 'right turns last 1.3x longer on the robot (RIGHT_TURN_SCALE)');
+  assert.ok(right.waitMs >= 2900 && right.waitMs < 3100, 'right turns last 1.18x longer on the robot (RIGHT_TURN_SCALE)');
   assert.equal(plan.length, 3);
 });
 

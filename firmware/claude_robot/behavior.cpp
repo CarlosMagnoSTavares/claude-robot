@@ -41,35 +41,42 @@ struct Step {
 #define SL(d, ms, look) {d, ms, (int8_t)LookDir::look}
 
 // The routine twice: one pass felt too short (the owner always pressed Dance twice).
-static const Step DANCE[] = {S_('l', 170), S_('r', 170), S_('l', 170), S_('r', 170),
+static constexpr Step DANCE[] = {S_('l', 170), S_('r', 170), S_('l', 170), S_('r', 170),
                              S_('f', 240), S_('b', 240), S_('l', 150), S_('r', 150),
                              S_('l', 170), S_('r', 170), S_('l', 170), S_('r', 170),
                              S_('f', 240), S_('b', 240), S_('l', 150), S_('r', 150)};
 // Three passes (the owner pressed Wiggle three times to make it fun).
-static const Step WIGGLE[] = {S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90),
+static constexpr Step WIGGLE[] = {S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90),
                               S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90),
                               S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90)};
-static const Step PARTY[] = {S_('l', 180), S_('r', 180), S_('l', 180), S_('r', 180), S_('f', 260), S_(0, 90),
+static constexpr Step PARTY[] = {S_('l', 180), S_('r', 180), S_('l', 180), S_('r', 180), S_('f', 260), S_(0, 90),
                              S_('b', 260), S_(0, 90),    S_('l', 420), S_(0, 120),   S_('r', 420), S_(0, 120),
                              S_('f', 180), S_('b', 180), S_('f', 180), S_('b', 180), S_('l', 150), S_('r', 150),
                              S_(0, 120)};
-// ~500 deg/s at 80%: three 480 ms bursts = two full turns, ending where it started.
-// Played twice (four turns): the owner pressed Spin twice to make it fun.
-static const Step SPIN[] = {S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80),
-                            S_('l', 480), S_(0, 80), S_('l', 480), S_(0, 80), S_('l', 480)};
-static const Step SPIN_SMALL[] = {S_('l', 300), S_(0, 150), S_('r', 300)};
-static const Step NOD[] = {SL('f', 120, South), SL('b', 120, North), SL('f', 120, South), SL('b', 120, Center)};
-static const Step SHAKE[] = {SL('l', 100, West), SL('r', 100, East), SL('l', 100, West), SL('r', 100, Center)};
+// ~240 deg/s at the turn cap: three 500 ms bursts = one full turn, ending where it started.
+// Played twice (two turns): the owner pressed Spin twice to make it fun.
+static constexpr Step SPIN[] = {S_('l', 500), S_(0, 80), S_('l', 500), S_(0, 80), S_('l', 500), S_(0, 80),
+                                S_('l', 500), S_(0, 80), S_('l', 500), S_(0, 80), S_('l', 500)};
+static constexpr Step SPIN_SMALL[] = {S_('l', 300), S_(0, 150), S_('r', 300)};
+static constexpr Step NOD[] = {SL('f', 120, South), SL('b', 120, North), SL('f', 120, South), SL('b', 120, Center)};
+static constexpr Step SHAKE[] = {SL('l', 100, West), SL('r', 100, East), SL('l', 100, West), SL('r', 100, Center)};
 // Claude is reading: eyes sweep low, like reading lines.
-static const Step READ_SCAN[] = {SL(0, 350, SouthWest), SL(0, 350, SouthEast), SL(0, 350, SouthWest), SL(0, 300, South)};
-static const Step LOOK_AROUND[] = {SL(0, 700, West), SL(0, 700, East), SL(0, 600, North), SL(0, 400, Center)};
-static const Step ATTN_WIGGLE[] = {S_('l', 150), S_('r', 150), S_('l', 150), S_('r', 150)};
+static constexpr Step READ_SCAN[] = {SL(0, 350, SouthWest), SL(0, 350, SouthEast), SL(0, 350, SouthWest), SL(0, 300, South)};
+static constexpr Step LOOK_AROUND[] = {SL(0, 700, West), SL(0, 700, East), SL(0, 600, North), SL(0, 400, Center)};
+static constexpr Step ATTN_WIGGLE[] = {S_('l', 150), S_('r', 150), S_('l', 150), S_('r', 150)};
 // Routine cues: tiny and slow (ROUTINE_SPEED).
-static const Step STRETCH[] = {S_('l', 120), S_(0, 150), S_('r', 120)};
-static const Step NOD_SMALL[] = {SL('f', 90, South), SL('b', 90, Center)};
-static const Step WIGGLE_SMALL[] = {S_('l', 80), S_('r', 80), S_('l', 80), S_('r', 80)};
-static const Step KICK[] = {S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90)};
+static constexpr Step STRETCH[] = {S_('l', 120), S_(0, 150), S_('r', 120)};
+static constexpr Step NOD_SMALL[] = {SL('f', 90, South), SL('b', 90, Center)};
+static constexpr Step WIGGLE_SMALL[] = {S_('l', 80), S_('r', 80), S_('l', 80), S_('r', 80)};
+static constexpr Step KICK[] = {S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90), S_('l', 90), S_('r', 90)};
 #define LEN(a) (uint8_t)(sizeof(a) / sizeof(a[0]))
+
+// The owner's rule: every trick ends facing where it started (12 o'clock stays 12).
+static_assert(endsFacingStart(DANCE) && endsFacingStart(WIGGLE) && endsFacingStart(PARTY));
+static_assert(netTurnMs(SPIN) == 2 * FULL_TURN_MS, "spin = exactly two full turns");
+static_assert(endsFacingStart(SPIN_SMALL) && endsFacingStart(NOD) && endsFacingStart(SHAKE));
+static_assert(endsFacingStart(ATTN_WIGGLE) && endsFacingStart(STRETCH) && endsFacingStart(NOD_SMALL));
+static_assert(endsFacingStart(WIGGLE_SMALL) && endsFacingStart(KICK));
 
 struct Trick {
   const char* name;
@@ -96,6 +103,7 @@ static struct {
   uint8_t count;
   uint8_t index;
   uint8_t speed;
+  float rightScale;  // RIGHT_TURN_SCALE for single moves, TRICK_RIGHT_SCALE for tricks
   uint32_t nextMs;
   bool active;
 } seq;
@@ -115,11 +123,12 @@ static void driveDir(char dir, uint8_t speed) {
   }
 }
 
-static void seqStart(const Step* steps, uint8_t count, uint8_t speed) {
+static void seqStart(const Step* steps, uint8_t count, uint8_t speed, float rightScale = TRICK_RIGHT_SCALE) {
   seq.steps = steps;
   seq.count = count;
   seq.index = 0;
   seq.speed = speed;
+  seq.rightScale = rightScale;
   seq.nextMs = millis();
   seq.active = true;
 }
@@ -138,7 +147,7 @@ static void seqUpdate() {
   const Step& st = seq.steps[seq.index++];
   if (st.look >= 0) faceLook((LookDir)st.look, st.ms + 300);
   driveDir(st.dir, seq.speed);
-  seq.nextMs = millis() + stepMs(st.dir, st.ms, RIGHT_TURN_SCALE);
+  seq.nextMs = millis() + stepMs(st.dir, st.ms, seq.rightScale);
 }
 
 // ---- State ----
@@ -270,7 +279,7 @@ bool behaviorMove(char dir, uint16_t ms, uint8_t speed) {
     return true;
   }
   singleMove[n++] = {dir, ms, -1};
-  seqStart(singleMove, n, speed);
+  seqStart(singleMove, n, speed, RIGHT_TURN_SCALE);
   return true;
 }
 

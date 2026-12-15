@@ -27,10 +27,14 @@ constexpr uint8_t SPEED_MIN = 30;
 constexpr uint8_t SPEED_MAX = 100;
 constexpr uint8_t SPEED_DEFAULT = 80;
 
-// Turn calibration (measured on a drawn clock): this robot turns left ~1.3x faster
-// than right, so right turns last longer. Below ~45% PWM the motors barely start,
-// which makes short pulses unpredictable: keep self-initiated moves at 70%.
-constexpr float RIGHT_TURN_SCALE = 1.30f;
+// Turn calibration (drawn clock, 2026-12-14, both wheels, 55% turn cap): 600 ms left =
+// 150 deg, 780 ms right = 165 deg, so right turns last 1.18x longer. Below ~45% PWM the
+// motors barely start, which makes short pulses unpredictable: keep self-initiated moves at 70%.
+constexpr float RIGHT_TURN_SCALE = 1.18f;
+// Tricks alternate short left/right pulses without stopping: there the right side needs
+// far less extra time (wiggle drifted 30 deg and dance 60 deg right at 1.18). Tuned
+// trick by trick with the owner: every trick must end facing where it started.
+constexpr float TRICK_RIGHT_SCALE = 1.00f;
 // Turning spins both wheels against each other: the biggest current draw, which browned
 // out the board on battery. Turns never run faster than this (with the soft start).
 constexpr uint8_t TURN_SPEED_MAX = 55;

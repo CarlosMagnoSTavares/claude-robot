@@ -135,10 +135,19 @@ static_assert(rampToward(70, 0) == 0, "stopping is immediate");
 static_assert(rampToward(70, -70) == 0, "reversing passes through rest first");
 static_assert(rampToward(-70, 70) == 0);
 static_assert(turnSpeed(80, 55) == 55);
+// Net turn of a step table, in left-turn ms (right steps run RIGHT_TURN_SCALE longer at runtime).
+struct TStep { char dir; uint16_t ms; };
+constexpr TStep T_BALANCED[] = {{'l', 90}, {'r', 90}, {'f', 200}, {0, 50}, {'l', 150}, {'r', 150}};
+constexpr TStep T_DRIFTS[] = {{'l', 100}, {'r', 90}};
+constexpr TStep T_TWO_TURNS[] = {{'l', FULL_TURN_MS}, {0, 80}, {'l', FULL_TURN_MS}};
+static_assert(netTurnMs(T_BALANCED) == 0);
+static_assert(netTurnMs(T_DRIFTS) == 10);
+static_assert(endsFacingStart(T_BALANCED) && !endsFacingStart(T_DRIFTS));
+static_assert(endsFacingStart(T_TWO_TURNS), "whole turns end facing the start too");
 static_assert(turnSpeed(50, 55) == 50);
 
 // ---- Backing up by turning: two half turns = one full turn, back where it faced ----
-static_assert(4 * HALF_TURN_MS == 3 * 480, "half turn matches SPIN (3 bursts = 2 turns)");
+static_assert(2 * HALF_TURN_MS == 3 * 500, "half turn matches SPIN at the turn cap (3 bursts = 1 turn)");
 
 // ---- Presence ----
 constexpr PresenceState AWAY{false, false, 0, 1};
