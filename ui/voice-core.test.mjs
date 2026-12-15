@@ -223,3 +223,28 @@ test('the prompt explains the games and the pomodoro', () => {
   const p = systemPrompt('pt-BR');
   for (const w of ['rps', 'hot_potato', 'pomodoro', '20 questions']) assert.match(p, new RegExp(w));
 });
+
+test('ElevenLabs: lists the account voices, female ones first, dropping bad ids', async () => {
+  const { elevenVoices } = await import('./voice-core.mjs');
+  const list = elevenVoices({
+    voices: [
+      { voice_id: 'Male111111111111', name: 'Adam', labels: { gender: 'male' } },
+      { voice_id: 'Fem2222222222222', name: 'Bella', labels: { gender: 'female' } },
+      { voice_id: '../evil?x=1', name: 'Hacker', labels: { gender: 'female' } },
+      { voice_id: 'Neu3333333333333', name: 'Robo' },
+    ],
+  });
+  assert.deepEqual(list.map((v) => v.name), ['Bella', 'Adam', 'Robo']);
+  assert.deepEqual(list[0], { id: 'Fem2222222222222', name: 'Bella' });
+});
+
+test('ElevenLabs: falls back to the premade voices when the list is missing', async () => {
+  const { elevenVoices, ELEVEN_DEFAULT_VOICES } = await import('./voice-core.mjs');
+  for (const bad of [null, {}, { voices: 'x' }, { voices: [] }]) assert.deepEqual(elevenVoices(bad), ELEVEN_DEFAULT_VOICES);
+});
+
+test('ElevenLabs: only plain voice ids reach the URL', async () => {
+  const { isVoiceId, ELEVEN_DEFAULT_VOICES } = await import('./voice-core.mjs');
+  for (const v of ELEVEN_DEFAULT_VOICES) assert.ok(isVoiceId(v.id), v.name);
+  for (const bad of ['', '../x', 'a/b', 'abc?d', 'x'.repeat(60), null, 42]) assert.equal(isVoiceId(bad), false, String(bad));
+});

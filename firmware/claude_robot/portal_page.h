@@ -24,14 +24,16 @@ static const char PAGE_HTML[] PROGMEM = R"~~~(<!DOCTYPE html>
 <main id="app">
   <section id="voiceCard" class="card hidden">
     <h2>Voice</h2>
-    <p class="hint">Talk with Aurora using this phone's mic and speaker. It answers with a free <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter</a> model; your key stays in this browser and is sent only to openrouter.ai.</p>
+    <p class="hint">Talk with Aurora using this phone's mic and speaker. It answers with a free <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">OpenRouter</a> model; your key stays in this browser and is sent only to openrouter.ai. For a natural voice, add an <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer">ElevenLabs</a> key (sent only to elevenlabs.io).</p>
     <input id="orKey" type="password" autocomplete="off" placeholder="OpenRouter API key (sk-or-...)">
     <select id="orModel"></select>
     <select id="orVoice"></select>
+    <input id="elKey" type="password" autocomplete="off" placeholder="ElevenLabs API key (optional: natural voice)">
+    <select id="elVoice" class="hidden"></select>
     <button id="voiceBtn" class="primary">Start voice</button>
     <div id="voiceState" class="hint"></div>
     <div id="voiceLog" class="voice-log"></div>
-    <button id="forgetKey" class="small">Forget key</button>
+    <button id="forgetKey" class="small">Forget keys</button>
     <button id="forgetMemory" class="small">Forget conversation</button>
   </section>
 

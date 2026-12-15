@@ -65,9 +65,9 @@ describe('voice mode', () => {
     expect(await (await SELF.fetch('https://robot.test/voice-core.mjs')).text()).toContain('export function parseReply');
   });
 
-  it('lets the page reach OpenRouter directly and nothing else external', async () => {
+  it('lets the page reach OpenRouter and ElevenLabs directly and nothing else external', async () => {
     const csp = (await SELF.fetch('https://robot.test/')).headers.get('Content-Security-Policy') ?? '';
-    expect(csp).toContain("connect-src 'self' https://openrouter.ai");
+    expect(csp).toContain("connect-src 'self' https://openrouter.ai https://api.elevenlabs.io;");
     expect(csp).not.toContain('unsafe-inline');
   });
 

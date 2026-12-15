@@ -6,8 +6,9 @@ const CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
-  // Voice mode calls OpenRouter straight from the browser (the key never reaches the relay).
-  "connect-src 'self' https://openrouter.ai",
+  // Voice mode calls OpenRouter (and, with its key, ElevenLabs) straight from the
+  // browser: the keys never reach the relay.
+  "connect-src 'self' https://openrouter.ai https://api.elevenlabs.io",
   "img-src 'self' data:",
   "base-uri 'none'",
   "form-action 'none'",

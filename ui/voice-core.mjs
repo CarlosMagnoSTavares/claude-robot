@@ -127,6 +127,31 @@ function normalizeAction(a) {
   return ACTIONS.includes(s) ? s : null;
 }
 
+// ElevenLabs premade voices (female), used when the account's voice list cannot be read.
+export const ELEVEN_DEFAULT_VOICES = [
+  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah' },
+  { id: 'FGY2WhTYpPnrIDTdsKH5', name: 'Laura' },
+  { id: 'Xb7hH8MSUJpSbSDYk0k2', name: 'Alice' },
+  { id: 'XrExE9yKIg1WjnnlVkGX', name: 'Matilda' },
+  { id: 'cgSgspJ2msm6clMCkdW9', name: 'Jessica' },
+  { id: 'pFZP5JQG7iQjIQuC4Bku', name: 'Lily' },
+];
+
+/** A voice id goes into the ElevenLabs URL path: letters and digits only. */
+export function isVoiceId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9]{8,40}$/.test(id);
+}
+
+/** GET /v1/voices -> [{ id, name }], female voices first; premade ones if empty. */
+export function elevenVoices(data) {
+  const raw = Array.isArray(data?.voices) ? data.voices : [];
+  const list = raw
+    .filter((v) => isVoiceId(v?.voice_id) && typeof v.name === 'string')
+    .map((v) => ({ id: v.voice_id, name: v.name.slice(0, 60), female: v.labels?.gender === 'female' }));
+  if (!list.length) return ELEVEN_DEFAULT_VOICES;
+  return [...list.filter((v) => v.female), ...list.filter((v) => !v.female)].map(({ id, name }) => ({ id, name }));
+}
+
 // Browsers expose no voice gender, so guess from common voice names.
 const FEMALE = /\b(female|woman|feminina|mulher|maria|luciana|joana|francisca|fernanda|vit[oó]ria|victoria|helena|thalita|leila|manuela|brenda|elza|giovanna|yara|let[ií]cia|raquel|catarina|in[eê]s|samantha|karen|zira|susan|sabina|paulina|monica|amelie|ana)\b/i;
 const MALE = /\b(male|man|daniel|ant[oó]nio|felipe|ricardo|f[aá]bio|donato|j[uú]lio|humberto|nicolau|val[eé]rio|paulo|thiago|david|mark|george|alex|jorge|diego)\b/i;

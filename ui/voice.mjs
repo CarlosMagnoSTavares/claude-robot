@@ -1,8 +1,10 @@
 // Voice mode for the online page: phone mic -> speech recognition -> OpenRouter
 // free model -> robot face/trick via /api/cmd + robot-voice speech on the phone.
 // The OpenRouter key stays in this browser and is sent only to openrouter.ai.
+// Optional ElevenLabs key: a natural voice, sent only to api.elevenlabs.io.
 import {
-  compactMessages, freeModels, parseReply, pickVoice, planCompact, replyCommands, resolveGames, stepWaitMs, systemPrompt,
+  compactMessages, elevenVoices, freeModels, isVoiceId, parseReply, pickVoice, planCompact, replyCommands,
+  resolveGames, stepWaitMs, systemPrompt,
 } from './voice-core.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +13,10 @@ const OR_KEY = 'openrouterKey';
 const OR_MODEL = 'openrouterModel';
 const VOICE = 'robotVoice';
 const OR_API = 'https://openrouter.ai/api/v1';
+const EL_KEY = 'elevenlabsKey';
+const EL_VOICE = 'elevenlabsVoice';
+const EL_API = 'https://api.elevenlabs.io/v1';
+const EL_MODEL = 'eleven_multilingual_v2'; // speaks Portuguese and English naturally
 const HISTORY_KEY = 'robotVoiceHistory'; // this phone only, like the key
 const MEMORY_KEY = 'robotVoiceMemory';
 const HELD_POLL_MS = 2000;
@@ -25,6 +31,8 @@ let busy = false;
 let rec = null;
 let models = [];
 let audio = null;
+let playing = null; // ElevenLabs audio now playing
+let elWarned = false;
 const history = loadHistory();
 let memory = localStorage.getItem(MEMORY_KEY) || '';
 let compacting = false;
@@ -147,8 +155,92 @@ async function speak(text) {
   }
 }
 
+function ensureAudio() {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+}
+
 async function say(text) {
+  if (localStorage.getItem(EL_KEY)) {
+    try {
+      await sayEleven(text);
+      return;
+    } catch (e) {
+      if (!elWarned) log('err', e.message + ' Using the browser voice.');
+      elWarned = true;
+    }
+  }
+  await sayBrowser(text);
+}
+
+async function sayEleven(text) {
+  const chosen = localStorage.getItem(EL_VOICE) || '';
+  const voice = isVoiceId(chosen) ? chosen : $('elVoice').value;
+  if (!isVoiceId(voice)) throw new Error('No ElevenLabs voice.');
+  const res = await fetch(EL_API + '/text-to-speech/' + voice + '?output_format=mp3_44100_128', {
+    method: 'POST',
+    headers: { 'xi-api-key': localStorage.getItem(EL_KEY) || '', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, model_id: EL_MODEL }),
+  }).catch(() => null);
+  if (!res) throw new Error('ElevenLabs unreachable.');
+  if (res.status === 401) throw new Error('ElevenLabs rejected the key (or no credits left).');
+  if (!res.ok) throw new Error('ElevenLabs error ' + res.status + '.');
+  ensureAudio();
+  const buffer = await audio.decodeAudioData(await res.arrayBuffer());
   await new Promise((resolve) => {
+    const src = audio.createBufferSource();
+    src.buffer = buffer;
+    src.connect(audio.destination);
+    const guard = setTimeout(resolve, buffer.duration * 1000 + 2000);
+    src.onended = () => { clearTimeout(guard); resolve(); };
+    playing = src;
+    src.start();
+  });
+  playing = null;
+}
+
+function stopEleven() {
+  if (playing) playing.stop();
+  playing = null;
+}
+
+// The ElevenLabs picker shows only with a saved key: the account's voices, or premade ones.
+async function fillElevenVoices() {
+  const key = localStorage.getItem(EL_KEY);
+  const sel = $('elVoice');
+  sel.classList.toggle('hidden', !key);
+  $('orVoice').classList.toggle('hidden', !!key);
+  if (!key) return;
+  let data = null;
+  try {
+    const res = await fetch(EL_API + '/voices', { headers: { 'xi-api-key': key } });
+    if (res.ok) data = await res.json();
+  } catch {
+    // premade voices below
+  }
+  sel.replaceChildren();
+  for (const v of elevenVoices(data)) {
+    const o = document.createElement('option');
+    o.value = v.id;
+    o.textContent = 'ElevenLabs voice: ' + v.name;
+    sel.append(o);
+  }
+  const saved = localStorage.getItem(EL_VOICE);
+  if ([...sel.options].some((o) => o.value === saved)) sel.value = saved;
+}
+
+function saveElevenKey() {
+  const key = $('elKey').value.trim();
+  if (!key) return;
+  localStorage.setItem(EL_KEY, key);
+  elWarned = false;
+  $('elKey').value = '';
+  $('elKey').placeholder = 'ElevenLabs key saved in this browser';
+  fillElevenVoices();
+}
+
+function sayBrowser(text) {
+  return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
     const v = currentVoice();
@@ -320,9 +412,9 @@ function start() {
   localStorage.setItem(OR_KEY, key);
   $('orKey').value = '';
   $('orKey').placeholder = 'Key saved in this browser';
+  saveElevenKey();
   // Audio and speech must be unlocked inside the click on mobile browsers.
-  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-  audio.resume();
+  ensureAudio();
   speechSynthesis.speak(new SpeechSynthesisUtterance(''));
   active = true;
   $('voiceBtn').textContent = 'Stop voice';
@@ -343,6 +435,7 @@ function stop() {
   mouth('off');
   if (rec) rec.abort();
   speechSynthesis.cancel();
+  stopEleven();
   $('voiceBtn').textContent = 'Start voice';
   setState('Voice off');
 }
@@ -357,11 +450,22 @@ function init() {
   if (localStorage.getItem(OR_KEY)) $('orKey').placeholder = 'Key saved in this browser';
   $('orModel').addEventListener('change', () => localStorage.setItem(OR_MODEL, $('orModel').value));
   $('voiceBtn').addEventListener('click', () => (active ? stop() : start()));
+  if (localStorage.getItem(EL_KEY)) $('elKey').placeholder = 'ElevenLabs key saved in this browser';
   $('forgetKey').addEventListener('click', () => {
     localStorage.removeItem(OR_KEY);
+    localStorage.removeItem(EL_KEY);
     $('orKey').placeholder = 'OpenRouter API key (sk-or-...)';
+    $('elKey').placeholder = 'ElevenLabs API key (optional: natural voice)';
     stop();
+    fillElevenVoices();
   });
+  $('elKey').addEventListener('change', saveElevenKey);
+  $('elVoice').addEventListener('change', () => {
+    localStorage.setItem(EL_VOICE, $('elVoice').value);
+    ensureAudio(); // inside the tap, so the preview can play on phones
+    if (!active) speak(lang.startsWith('pt') ? 'Oi, eu sou a Aurora!' : "Hi, I'm Aurora!");
+  });
+  fillElevenVoices();
   $('forgetMemory').addEventListener('click', () => {
     history.length = 0;
     memory = '';
