@@ -32,10 +32,9 @@ constexpr uint8_t SPEED_DEFAULT = 80;
 // which makes short pulses unpredictable: keep self-initiated moves at 70%.
 constexpr float RIGHT_TURN_SCALE = 1.30f;
 
-// This robot's right wheel cannot spin backward (dead driver channel, 2026-12): a
-// requested back move becomes half a turn left, forward, half a turn left. Set false
-// once the driver is fixed.
-constexpr bool BACK_VIA_TURNS = true;
+// Set true if a wheel cannot spin backward: a back move then becomes half a turn
+// left, forward, half a turn left. (2026-12: a bad solder joint, now fixed.)
+constexpr bool BACK_VIA_TURNS = false;
 
 // Eyes look toward where the robot turns, as seen by a person facing it
 // (robot's right = viewer's left). Set false to mirror.

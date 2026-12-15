@@ -154,7 +154,7 @@ async function say(text) {
     const v = currentVoice();
     if (v) u.voice = v;
     u.pitch = 1.9;
-    u.rate = 1.8;
+    u.rate = 1.12;
     // Some mobile browsers never fire onend: never hang the conversation on it.
     const guard = setTimeout(resolve, 3000 + text.length * 110);
     u.onend = u.onerror = () => { clearTimeout(guard); resolve(); };
