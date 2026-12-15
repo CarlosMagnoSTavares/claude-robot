@@ -105,7 +105,7 @@ static Step singleMove[2];  // [optional look-ahead pause, the move]
 static Step backMove[5] = {{'l', HALF_TURN_MS, -1}, {0, 150, -1}, {'f', 0, -1}, {0, 150, -1}, {'l', HALF_TURN_MS, -1}};
 
 static void driveDir(char dir, uint8_t speed) {
-  const int8_t s = (int8_t)speed;
+  const int8_t s = (int8_t)(dir == 'l' || dir == 'r' ? turnSpeed(speed, TURN_SPEED_MAX) : speed);
   switch (dir) {
     case 'f': motorsDrive(s, s); break;
     case 'b': motorsDrive(-s, -s); break;

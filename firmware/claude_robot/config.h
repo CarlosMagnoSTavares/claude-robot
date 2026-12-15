@@ -31,6 +31,9 @@ constexpr uint8_t SPEED_DEFAULT = 80;
 // than right, so right turns last longer. Below ~45% PWM the motors barely start,
 // which makes short pulses unpredictable: keep self-initiated moves at 70%.
 constexpr float RIGHT_TURN_SCALE = 1.30f;
+// Turning spins both wheels against each other: the biggest current draw, which browned
+// out the board on battery. Turns never run faster than this (with the soft start).
+constexpr uint8_t TURN_SPEED_MAX = 55;
 
 // Set true if a wheel cannot spin backward: a back move then becomes half a turn
 // left, forward, half a turn left. (2026-12: a bad solder joint, now fixed.)

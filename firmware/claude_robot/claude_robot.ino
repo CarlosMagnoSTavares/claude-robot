@@ -97,6 +97,7 @@ void loop() {
   presenceUpdate();
   pomoUpdate();
   behaviorUpdate();
+  motorsUpdate();
   faceUpdate();
   commandsLoop();
 }

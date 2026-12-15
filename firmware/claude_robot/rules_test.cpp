@@ -123,6 +123,19 @@ static_assert(stepMs('r', 100, 1.30f) == 130);
 static_assert(stepMs('r', 3000, 1.30f) == 3900);
 static_assert(stepMs('r', 60000, 1.30f) == 65535, "clamped to the step's 16-bit range");
 static_assert(stepMs(0, 500, 1.30f) == 500, "pauses are not scaled");
+// Soft start (brownout): from rest a wheel jumps only to RAMP_START, then climbs RAMP_STEP a tick.
+static_assert(rampToward(0, 70) == RAMP_START);
+static_assert(rampToward(RAMP_START, 70) == RAMP_START + RAMP_STEP);
+static_assert(rampToward(65, 70) == 70, "never overshoots");
+static_assert(rampToward(0, -70) == -RAMP_START);
+static_assert(rampToward(-40, -70) == -40 - RAMP_STEP);
+static_assert(rampToward(0, 20) == 20, "slow targets start at once");
+static_assert(rampToward(70, 40) == 40, "slowing down is immediate");
+static_assert(rampToward(70, 0) == 0, "stopping is immediate");
+static_assert(rampToward(70, -70) == 0, "reversing passes through rest first");
+static_assert(rampToward(-70, 70) == 0);
+static_assert(turnSpeed(80, 55) == 55);
+static_assert(turnSpeed(50, 55) == 50);
 
 // ---- Backing up by turning: two half turns = one full turn, back where it faced ----
 static_assert(4 * HALF_TURN_MS == 3 * 480, "half turn matches SPIN (3 bursts = 2 turns)");

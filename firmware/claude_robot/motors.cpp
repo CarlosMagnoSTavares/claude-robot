@@ -1,8 +1,13 @@
 #include "motors.h"
 #include "config.h"
+#include "motion_rules.h"
 #include <driver/gpio.h>
 
 static const uint8_t PINS[4] = {PIN_L_FWD, PIN_L_BACK, PIN_R_FWD, PIN_R_BACK};
+
+// Soft start (motion_rules.h rampToward): motorsDrive sets the target, motorsUpdate climbs.
+static int8_t targetL = 0, targetR = 0, curL = 0, curR = 0;
+static uint32_t lastRampMs = 0;
 
 void motorsInit() {
   for (uint8_t p : PINS) {
@@ -22,9 +27,31 @@ static void wheel(uint8_t fwdPin, uint8_t backPin, int v, bool invert) {
   ledcWrite(backPin, v < 0 ? duty : 0);
 }
 
+static void apply() {
+  wheel(PIN_L_FWD, PIN_L_BACK, curL, LEFT_INVERT);
+  wheel(PIN_R_FWD, PIN_R_BACK, curR, RIGHT_INVERT);
+}
+
+static void rampOnce() {
+  curL = rampToward(curL, targetL);
+  curR = rampToward(curR, targetR);
+}
+
 void motorsDrive(int8_t left, int8_t right) {
-  wheel(PIN_L_FWD, PIN_L_BACK, left, LEFT_INVERT);
-  wheel(PIN_R_FWD, PIN_R_BACK, right, RIGHT_INVERT);
+  targetL = (int8_t)constrain(left, -100, 100);
+  targetR = (int8_t)constrain(right, -100, 100);
+  rampOnce();  // stops and slow-downs now; starts at RAMP_START
+  lastRampMs = millis();
+  apply();
+}
+
+void motorsUpdate() {
+  if (curL == targetL && curR == targetR) return;
+  const uint32_t now = millis();
+  if (now - lastRampMs < RAMP_TICK_MS) return;
+  lastRampMs = now;
+  rampOnce();
+  apply();
 }
 
 void motorsStop() { motorsDrive(0, 0); }
